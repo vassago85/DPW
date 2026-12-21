@@ -97,6 +97,11 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            // Pin the Postgres session TZ to UTC so naive timestamps
+            // written through Eloquent (Carbon::now() in whatever app TZ)
+            // round-trip without silent offsetting. Display formatting
+            // belongs in the UI layer, not in the database session.
+            'timezone' => 'UTC',
         ],
 
         // DPW schema-owner role. Used ONLY for migrations (artisan migrate
@@ -117,6 +122,7 @@ return [
             'prefix_indexes' => true,
             'search_path' => 'public',
             'sslmode' => env('DB_SSLMODE', 'prefer'),
+            'timezone' => 'UTC',
         ],
 
         'sqlsrv' => [

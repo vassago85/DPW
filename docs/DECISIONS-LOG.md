@@ -132,6 +132,17 @@ Built the DPW data model, the append-only change log and the domain write path o
 - **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
 - **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.
 
+### 21 Dec 2026 — pin Postgres session timezone to UTC
+
+- `config/database.php` now sets `'timezone' => 'UTC'` on both `pgsql` and `pgsql_owner`. Without it, Postgres interprets naive Carbon datetimes written through Eloquent in its session default (which varied between Laragon, CI and production), so `locked_until` and other `timestampTz` fields silently round-tripped with a two-hour drift between app and database. Pinning the session TZ means every datetime stored is anchored to UTC and the UI layer formats to SAST where needed.
+
+### 21 Dec 2026 — W3a: lockout, security headers and session hardening
+
+- Five wrong passwords lock the user for 15 minutes. Counters live on `users.failed_logins` and `users.locked_until`, driven by `App\Listeners\Auth\HandleFailedLogin` (on `Illuminate\Auth\Events\Failed`) and `HandleSuccessfulLogin` (on `Login`). The policy sits in the listeners so the sync-API guard in W6 inherits it for free rather than reimplementing it.
+- Custom `App\Filament\App\Auth\Login` wraps the stock Filament login page with a preflight: an account whose `locked_until` is in the future is refused with a timed message before the password is even compared. That closes the "brute force until we hit the right one" window.
+- `App\Http\Middleware\SecurityHeaders` appended to the global web stack: sets `X-Content-Type-Options: nosniff`, `X-Frame-Options: DENY`, `Referrer-Policy: strict-origin-when-cross-origin`, a `Permissions-Policy` that denies camera/microphone/geolocation/FLoC, and a loose CSP. HSTS stays with NPM. CSP tightens in B11 with per-request nonces.
+- `.env.example` now ships `SESSION_SECURE_COOKIE=true` and `SESSION_ENCRYPT=true` as defaults. Production `.env` should carry both — session payloads are encrypted at rest in Valkey and cookies only travel over HTTPS.
+
 ### 21 Dec 2026 — entrypoint user-count without psysh
 
 - `run_app_bootstrap` was calling `php artisan tinker --execute='echo \App\Models\User::count();'` to decide whether to seed. Psysh printed `Writing to directory /var/www/.config/psysh is not allowed.` to the same stream, the shell captured the whole message as `user_count`, the `== "0"` check failed and `DemoSeeder` was skipped on an empty database. Replaced with `php -r` that boots the kernel directly and emits just the count. Added a regex guard so a non-numeric result logs a loud WARNING and skips seeding instead of running it against a bad count.

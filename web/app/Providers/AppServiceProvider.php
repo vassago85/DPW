@@ -2,7 +2,12 @@
 
 namespace App\Providers;
 
+use App\Listeners\Auth\HandleFailedLogin;
+use App\Listeners\Auth\HandleSuccessfulLogin;
 use App\Support\Tenancy\TenantContext;
+use Illuminate\Auth\Events\Failed;
+use Illuminate\Auth\Events\Login;
+use Illuminate\Support\Facades\Event;
 use Illuminate\Support\ServiceProvider;
 
 class AppServiceProvider extends ServiceProvider
@@ -23,6 +28,10 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
-        //
+        // W3a lockout: five wrong passwords lock the account for 15 min.
+        // Listeners keep the policy in one place so the sync API guard
+        // and any future auth surface inherit it for free.
+        Event::listen(Failed::class, HandleFailedLogin::class);
+        Event::listen(Login::class, HandleSuccessfulLogin::class);
     }
 }

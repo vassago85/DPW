@@ -26,6 +26,12 @@ return Application::configure(basePath: dirname(__DIR__))
             Request::HEADER_X_FORWARDED_PROTO |
             Request::HEADER_X_FORWARDED_AWS_ELB
         );
+
+        // Defence-in-depth headers on every HTTP response. Nginx also
+        // sets a subset at the container edge; keeping them here means
+        // the browser gets them regardless of how the response is routed
+        // (including through NPM, which can rewrite edge headers).
+        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         // Re-hash every change_events chain each night at 02:15 SAST.
