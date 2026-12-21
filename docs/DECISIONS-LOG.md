@@ -126,3 +126,8 @@ Built the DPW data model, the append-only change log and the domain write path o
 ### 21 Dec 2026 — git remote
 
 - Remote is `https://github.com/vassago85/DPW.git`, branch `main`. The local repo already existed with no commits; the first commit is the monorepo as it stands after phases W1 and W2. `web/.env`, `web/vendor` and `web/node_modules` stay out of git.
+
+### 21 Dec 2026 — first production image and CI roles
+
+- **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
+- **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.

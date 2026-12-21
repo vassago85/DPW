@@ -64,9 +64,9 @@ RUN apt-get update \
       unzip git tini \
  && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
  && docker-php-ext-install -j"$(nproc)" \
-      pdo pdo_pgsql pgsql bcmath intl zip gd exif pcntl gmp sockets opcache \
+      pdo pdo_pgsql pgsql bcmath intl zip gd exif pcntl gmp sockets \
  && pecl install redis imagick \
- && docker-php-ext-enable redis imagick opcache \
+ && docker-php-ext-enable redis imagick \
  && apt-get purge -y --auto-remove \
       libpq-dev libzip-dev libicu-dev libonig-dev \
       libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev \

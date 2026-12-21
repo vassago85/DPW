@@ -114,6 +114,20 @@ jobs:
       - name: Install dependencies
         run: composer install --no-interaction --no-progress --prefer-dist
 
+      # GitHub's postgres service only creates POSTGRES_USER (dpw_owner).
+      # Local Docker and production run docker/postgres-init/10-create-app-role.sh;
+      # CI has to create the same restricted role before migrations GRANT to it.
+      - name: Create dpw_app role
+        env:
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: dpw_test
+          DB_OWNER_USERNAME: dpw_owner
+          DB_OWNER_PASSWORD: dpw_owner_ci
+          DPW_APP_USERNAME: dpw_app
+          DPW_APP_PASSWORD: dpw_app_ci
+        run: php scripts/ci-create-app-role.php
+
       - name: Prepare env
         run: |
           cp .env.example .env
@@ -125,8 +139,8 @@ jobs:
           DB_HOST: 127.0.0.1
           DB_PORT: 5432
           DB_DATABASE: dpw_test
-          DB_USERNAME: dpw_owner
-          DB_PASSWORD: dpw_owner_ci
+          DB_USERNAME: dpw_app
+          DB_PASSWORD: dpw_app_ci
           DB_OWNER_USERNAME: dpw_owner
           DB_OWNER_PASSWORD: dpw_owner_ci
           REDIS_HOST: 127.0.0.1
