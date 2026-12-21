@@ -1,0 +1,187 @@
+# Production compose for DPW.
+# Install path on server: /opt/dpw
+# Reverse proxied by Nginx Proxy Manager: dpw.charsleydigital.co.za -> 127.0.0.1:8101
+#
+# Reads .env from /opt/dpw/.env on the server. That .env MUST contain:
+#   COMPOSE_FILE=docker-compose.prod.yml
+# so bare `docker compose` picks this file, not docker-compose.yml.
+#
+# Never run `docker compose` directly. Use scripts/deploy.sh — it scrubs
+# leaked shell env, sanity-checks interpolation, and keeps APP_KEY stable.
+
+name: dpw
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+    image: dpw-app:latest
+    container_name: dpw-app
+    restart: unless-stopped
+    depends_on:
+      pgsql:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      gotenberg:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      APP_RUN_MIGRATIONS_ON_BOOT: "true"
+    ports:
+      # Smoke-test target only. NPM reaches the app by container name on the
+      # shared dpw_default network — see server-standard.mdc section 3.
+      - "127.0.0.1:8101:80"
+    volumes:
+      - /mnt/data/dpw/storage:/var/www/html/storage
+    command: ["app"]
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "-o", "/dev/null", "http://127.0.0.1/up"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+      start_period: 45s
+
+  queue:
+    image: dpw-app:latest
+    container_name: dpw-queue
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+      pgsql:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      APP_RUN_MIGRATIONS_ON_BOOT: "false"
+    volumes:
+      - /mnt/data/dpw/storage:/var/www/html/storage
+    command: ["queue"]
+
+  scheduler:
+    image: dpw-app:latest
+    container_name: dpw-scheduler
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_started
+      pgsql:
+        condition: service_healthy
+    env_file:
+      - .env
+    environment:
+      APP_RUN_MIGRATIONS_ON_BOOT: "false"
+    volumes:
+      - /mnt/data/dpw/storage:/var/www/html/storage
+    command: ["scheduler"]
+
+  pgsql:
+    image: postgres:16-alpine
+    container_name: dpw-pgsql
+    restart: unless-stopped
+    environment:
+      # The container's superuser is dpw_owner. It owns the schema and runs
+      # migrations. docker/postgres-init/ creates the restricted dpw_app role
+      # on first boot (see DOMAIN.md 3.5 and web prompt B2 step 17).
+      POSTGRES_DB: "${DB_DATABASE:-dpw}"
+      POSTGRES_USER: "${DB_OWNER_USERNAME:-dpw_owner}"
+      POSTGRES_PASSWORD: "${DB_OWNER_PASSWORD}"
+      DPW_APP_USERNAME: "${DB_USERNAME:-dpw_app}"
+      DPW_APP_PASSWORD: "${DB_PASSWORD}"
+    volumes:
+      - /mnt/data/dpw/pgsql:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_OWNER_USERNAME:-dpw_owner} -d ${DB_DATABASE:-dpw}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: dpw-valkey
+    restart: unless-stopped
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - /mnt/data/dpw/valkey:/data
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    # Private bucket. Photos and reports are served only through short-lived
+    # signed URLs (5 minutes) or an authenticated controller that streams
+    # from storage. See docs/DOMAIN.md section 8 and dpw-server.mdc.
+    # No host publish, no NPM entry, no external DNS.
+    image: minio/minio:latest
+    container_name: dpw-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+    volumes:
+      - /mnt/data/dpw/minio:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: dpw-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD}"
+      PHOTOS_BUCKET: "${AWS_BUCKET_PHOTOS:-dpw-photos}"
+      REPORTS_BUCKET: "${AWS_BUCKET_REPORTS:-dpw-reports}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://dpw-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$PHOTOS_BUCKET"
+        mc mb --ignore-existing "local/$$REPORTS_BUCKET"
+        mc version enable "local/$$REPORTS_BUCKET"
+        # Private buckets — no `mc anonymous set download`. Access is via
+        # short-lived signed URLs only.
+        echo "[minio-init] $$PHOTOS_BUCKET and $$REPORTS_BUCKET ready (private)."
+        exit 0
+    restart: "no"
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: dpw-gotenberg
+    restart: unless-stopped
+    # Internal only — no host publish, no NPM entry. The app reaches it at
+    # http://dpw-gotenberg:3000 over the dpw_default network.
+    command:
+      - "gotenberg"
+      - "--api-timeout=180s"
+      - "--chromium-disable-javascript=false"
+      - "--log-level=info"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:3000/health"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+networks:
+  default:
+    # Pin the network name so NPM can attach to it by name even if the
+    # folder is ever renamed. See server-standard.mdc section 3.
+    name: dpw_default

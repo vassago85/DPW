@@ -1,0 +1,55 @@
+# Keep the build context small. Anything the Dockerfile explicitly needs
+# (composer.json, package.json, resources/, vite.config.js, the whole
+# source tree for the final COPY) is still included — this just excludes
+# the artefacts that get rebuilt inside the image.
+
+# PHP build artefacts
+/vendor
+
+# Node build artefacts (Vite's output comes from the node-build stage)
+/node_modules
+/public/build
+/public/hot
+
+# Local dev
+/.env
+/.env.backup
+/.env.production
+/storage/*.key
+/storage/app/private/*
+/storage/framework/cache/data/*
+/storage/framework/sessions/*
+/storage/framework/testing/*
+/storage/framework/views/*
+/storage/logs/*
+/database/database.sqlite
+/bootstrap/cache/*.php
+
+# Editor / IDE
+/.idea
+/.vscode
+/.cursor
+/.zed
+/.phpunit.cache
+/.phpunit.result.cache
+/.phpactor.json
+_ide_helper.php
+_ide_helper_models.php
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Git
+/.git
+/.gitignore
+/.gitattributes
+
+# Docker meta — do not ship compose files or deploy scripts inside the
+# image; they live on the host.
+/docker-compose*.yml
+/scripts
+
+# Documentation lives in the monorepo /docs, not inside the image.
+/AGENTS.md
+/CLAUDE.md

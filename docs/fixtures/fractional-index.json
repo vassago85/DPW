@@ -1,0 +1,24 @@
+{
+  "_note": "Shared fixture driving the FractionalIndex helper in web (app/Domain/Audit/FractionalIndex.php) and the Kotlin port in android. Each case supplies a and b (nullable). The test asserts that between(a, b) returns a valid key k such that (a === null OR a < k) AND (b === null OR k < b). The exact midpoint value is implementation-dependent; the invariant is what matters for sync safety.",
+  "cases": [
+    { "name": "both null", "a": null, "b": null },
+    { "name": "insert at start", "a": null, "b": "U" },
+    { "name": "insert at end", "a": "U", "b": null },
+    { "name": "between adjacent singletons", "a": "A", "b": "U" },
+    { "name": "between two consecutive letters", "a": "A", "b": "B" },
+    { "name": "between A and middle ground", "a": "AV", "b": "B" },
+    { "name": "between 1 and z (full range)", "a": "1", "b": "z" },
+    { "name": "between 1 and 2", "a": "1", "b": "2" },
+    { "name": "deep insert on the left of 2", "a": null, "b": "2" },
+    { "name": "deep insert on the right of y", "a": "y", "b": null }
+  ],
+  "invalid": [
+    "",
+    "A0",
+    "U0",
+    "0A",
+    "0",
+    "@",
+    " "
+  ]
+}

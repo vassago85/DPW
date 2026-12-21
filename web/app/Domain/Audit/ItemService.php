@@ -1,0 +1,120 @@
+<?php
+
+namespace App\Domain\Audit;
+
+use App\Domain\History\ChangeLogger;
+use App\Enums\Audit\ItemCarryStatus;
+use App\Enums\Audit\ItemStatus;
+use App\Enums\History\ChangeEventAction;
+use App\Enums\History\ChangeEventSource;
+use App\Models\Area;
+use App\Models\Item;
+use App\Models\Rating;
+use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Str;
+
+/**
+ * Write path for items (DOMAIN §3.4). create(), rate(), setUnits() each
+ * run inside one transaction with the matching change_event.
+ *
+ * Items have no name column — they are identified by (area, number).
+ * structure_key (DOMAIN §9.5) is a uuid assigned on creation and stays
+ * constant when the item is carried forward into next year's audit, so
+ * trends match like for like.
+ */
+final class ItemService
+{
+    public function __construct(private readonly ChangeLogger $changes) {}
+
+    /**
+     * @param  array<int, string>  $unitIds
+     */
+    public function create(
+        Area $area,
+        array $unitIds = [],
+        ChangeEventSource $source = ChangeEventSource::Web,
+        ?string $userId = null,
+        ?string $deviceId = null,
+    ): Item {
+        return DB::transaction(function () use ($area, $unitIds, $source, $userId, $deviceId) {
+            $numbering = Numbering::forItem($area->id);
+
+            return $numbering->nextFree(function (int $number) use ($area, $unitIds, $source, $userId, $deviceId) {
+                $lastPosition = Item::query()
+                    ->withoutGlobalScopes()
+                    ->where('area_id', $area->id)
+                    ->whereNull('deleted_at')
+                    ->orderByDesc('position')
+                    ->value('position');
+
+                $item = new Item;
+                $item->tenant_id = $area->tenant_id;
+                $item->audit_section_id = $area->audit_section_id;
+                $item->area_id = $area->id;
+                $item->number = $number;
+                $item->unit_ids = $unitIds;
+                $item->position = FractionalIndex::between($lastPosition, null);
+                $item->status = ItemStatus::Draft;
+                $item->carry_status = ItemCarryStatus::New;
+                $item->structure_key = (string) Str::uuid();
+                $item->save();
+
+                $this->changes->record(
+                    auditSectionId: $area->audit_section_id,
+                    action: ChangeEventAction::Create,
+                    entityType: 'item',
+                    entityId: $item->id,
+                    newValue: [
+                        'number' => $item->number,
+                        'area_id' => $item->area_id,
+                        'position' => $item->position,
+                        'status' => $item->status->value,
+                        'carry_status' => $item->carry_status->value,
+                        'structure_key' => $item->structure_key,
+                        'unit_ids' => $item->unit_ids,
+                    ],
+                    source: $source,
+                    userId: $userId,
+                    deviceId: $deviceId,
+                );
+
+                return $item->refresh();
+            });
+        });
+    }
+
+    public function rate(
+        Item $item,
+        ?Rating $rating,
+        ChangeEventSource $source = ChangeEventSource::Web,
+        ?string $userId = null,
+        ?string $deviceId = null,
+    ): Item {
+        return DB::transaction(function () use ($item, $rating, $source, $userId, $deviceId) {
+            $oldRatingId = $item->rating_id;
+            $newRatingId = $rating?->id;
+
+            if ($oldRatingId === $newRatingId) {
+                return $item;
+            }
+
+            $item->rating_id = $newRatingId;
+            $item->save();
+
+            $this->changes->record(
+                auditSectionId: $item->audit_section_id,
+                action: ChangeEventAction::Update,
+                entityType: 'item',
+                entityId: $item->id,
+                oldValue: ['rating_id' => $oldRatingId],
+                newValue: ['rating_id' => $newRatingId],
+                field: 'rating_id',
+                source: $source,
+                userId: $userId,
+                deviceId: $deviceId,
+            );
+
+            return $item->refresh();
+        });
+    }
+}

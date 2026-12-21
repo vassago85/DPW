@@ -1,0 +1,172 @@
+# Local dev compose for DPW. Optional — Laragon also works for local dev.
+#
+# Use when you want a Dockerised dev stack that matches production services
+# (Postgres, Valkey, MinIO, Gotenberg) plus Mailpit for email capture.
+#
+# This file is NOT used on the server. Production uses docker-compose.prod.yml.
+# To avoid accidentally running this file on the server, /opt/dpw/.env must
+# contain `COMPOSE_FILE=docker-compose.prod.yml`.
+
+name: dpw-dev
+
+services:
+  app:
+    build:
+      context: .
+      dockerfile: docker/Dockerfile
+      target: dev
+    image: dpw-app:dev
+    container_name: dpw-dev-app
+    depends_on:
+      pgsql:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      APP_ENV: "local"
+      APP_DEBUG: "true"
+      APP_RUN_MIGRATIONS_ON_BOOT: "true"
+    ports:
+      - "127.0.0.1:8101:80"
+    volumes:
+      # Live-mount source for dev. On prod the code is baked into the image.
+      - .:/var/www/html
+    command: ["app"]
+
+  queue:
+    image: dpw-app:dev
+    container_name: dpw-dev-queue
+    depends_on:
+      app:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      APP_RUN_MIGRATIONS_ON_BOOT: "false"
+    volumes:
+      - .:/var/www/html
+    command: ["queue"]
+
+  scheduler:
+    image: dpw-app:dev
+    container_name: dpw-dev-scheduler
+    depends_on:
+      app:
+        condition: service_started
+    env_file:
+      - .env
+    environment:
+      APP_RUN_MIGRATIONS_ON_BOOT: "false"
+    volumes:
+      - .:/var/www/html
+    command: ["scheduler"]
+
+  pgsql:
+    image: postgres:16-alpine
+    container_name: dpw-dev-pgsql
+    environment:
+      POSTGRES_DB: "${DB_DATABASE:-dpw}"
+      POSTGRES_USER: "${DB_OWNER_USERNAME:-dpw_owner}"
+      POSTGRES_PASSWORD: "${DB_OWNER_PASSWORD:-dpw_owner_local}"
+      DPW_APP_USERNAME: "${DB_USERNAME:-dpw_app}"
+      DPW_APP_PASSWORD: "${DB_PASSWORD:-dpw_app_local}"
+    volumes:
+      - dpw-dev-pgsql:/var/lib/postgresql/data
+      - ./docker/postgres-init:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:55432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_OWNER_USERNAME:-dpw_owner} -d ${DB_DATABASE:-dpw}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+
+  valkey:
+    image: valkey/valkey:8-alpine
+    container_name: dpw-dev-valkey
+    command: ["valkey-server", "--appendonly", "yes"]
+    volumes:
+      - dpw-dev-valkey:/data
+    ports:
+      - "127.0.0.1:56379:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+
+  minio:
+    image: minio/minio:latest
+    container_name: dpw-dev-minio
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-dpw}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-dpw-local-secret}"
+    volumes:
+      - dpw-dev-minio:/data
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    healthcheck:
+      test: ["CMD", "curl", "-fs", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 15s
+      timeout: 5s
+      retries: 10
+
+  minio-init:
+    image: minio/mc:latest
+    container_name: dpw-dev-minio-init
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: "${MINIO_ROOT_USER:-dpw}"
+      MINIO_ROOT_PASSWORD: "${MINIO_ROOT_PASSWORD:-dpw-local-secret}"
+      PHOTOS_BUCKET: "${AWS_BUCKET_PHOTOS:-dpw-photos}"
+      REPORTS_BUCKET: "${AWS_BUCKET_REPORTS:-dpw-reports}"
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        set -e
+        mc alias set local http://dpw-dev-minio:9000 "$$MINIO_ROOT_USER" "$$MINIO_ROOT_PASSWORD"
+        mc mb --ignore-existing "local/$$PHOTOS_BUCKET"
+        mc mb --ignore-existing "local/$$REPORTS_BUCKET"
+        echo "[minio-init] dev buckets ready (private)."
+        exit 0
+    restart: "no"
+
+  gotenberg:
+    image: gotenberg/gotenberg:8
+    container_name: dpw-dev-gotenberg
+    command:
+      - "gotenberg"
+      - "--api-timeout=180s"
+    ports:
+      - "127.0.0.1:3100:3000"
+
+  mailpit:
+    image: axllent/mailpit:latest
+    container_name: dpw-dev-mailpit
+    environment:
+      MP_MAX_MESSAGES: "500"
+      MP_SMTP_AUTH_ACCEPT_ANY: "1"
+      MP_SMTP_AUTH_ALLOW_INSECURE: "1"
+    ports:
+      - "127.0.0.1:1025:1025"
+      - "127.0.0.1:8025:8025"
+
+volumes:
+  dpw-dev-pgsql:
+  dpw-dev-valkey:
+  dpw-dev-minio:
+
+networks:
+  default:
+    name: dpw-dev_default

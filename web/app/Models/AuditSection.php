@@ -1,0 +1,43 @@
+<?php
+
+namespace App\Models;
+
+use App\Enums\Audit\AuditSectionStatus;
+use App\Models\Concerns\TenantModel;
+use Illuminate\Database\Eloquent\Factories\HasFactory;
+use Illuminate\Database\Eloquent\Relations\BelongsTo;
+use Illuminate\Database\Eloquent\Relations\HasMany;
+
+class AuditSection extends TenantModel
+{
+    use HasFactory;
+
+    protected function casts(): array
+    {
+        return [
+            'status' => AuditSectionStatus::class,
+            'current_revision' => 'integer',
+        ];
+    }
+
+    public function audit(): BelongsTo
+    {
+        return $this->belongsTo(Audit::class);
+    }
+
+    public function sectionTemplate(): BelongsTo
+    {
+        return $this->belongsTo(SectionTemplate::class);
+    }
+
+    public function sourceSection(): BelongsTo
+    {
+        return $this->belongsTo(self::class, 'source_section_id');
+    }
+
+    /** @return HasMany<Area, $this> */
+    public function areas(): HasMany
+    {
+        return $this->hasMany(Area::class);
+    }
+}

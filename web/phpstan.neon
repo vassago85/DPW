@@ -1,0 +1,19 @@
+includes:
+    - vendor/larastan/larastan/extension.neon
+
+parameters:
+    paths:
+        - app/
+        - config/
+        - database/
+        - routes/
+
+    # Phase W1 starts at level 5. Raise toward 9 as the domain services land
+    # (phases W2 onwards). Larastan's level 10 is "max practical" for
+    # Laravel; stop there unless a specific baseline justifies more.
+    level: 5
+
+    excludePaths:
+        - bootstrap/cache/*
+        - storage/*
+        - vendor/*

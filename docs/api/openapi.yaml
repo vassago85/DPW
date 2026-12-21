@@ -1,0 +1,728 @@
+openapi: 3.1.0
+info:
+  title: DPW API
+  version: 1.1.0
+  description: |
+    API used by the DPW Android app (Digital Plant Walk). The web platform is server rendered and does not use this API.
+    Rules for merging, conflicts, numbering and mark geometry are in docs/DOMAIN.md. This file is the contract:
+    change it only together with both apps, and log the change in docs/DECISIONS-LOG.md.
+
+    Conventions
+    - All ids are UUIDs made by the client or the server.
+    - All times are ISO 8601 with offset.
+    - Every authenticated response may carry header `X-DPW-Token` with a rotated token; the app must store it and use it from then on.
+      The previous token stays valid for 10 minutes.
+    - Errors use the Error schema. A revoked device always gets 401 with code `device_revoked`.
+servers:
+  - url: https://{host}/api/v1
+    variables:
+      host:
+        default: dpw.charsleydigital.co.za
+security:
+  - bearerAuth: []
+tags:
+  - name: Auth
+  - name: Audits
+  - name: Sync
+  - name: Photos
+  - name: Devices
+paths:
+  /auth/login:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Sign in and register this device
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          description: Signed in, or a second step is needed
+          content:
+            application/json:
+              schema:
+                oneOf:
+                  - $ref: '#/components/schemas/TokenResponse'
+                  - $ref: '#/components/schemas/TwoFactorRequired'
+        '401':
+          $ref: '#/components/responses/Error'
+        '423':
+          description: Account locked after repeated failures
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/two-factor:
+    post:
+      tags: [Auth]
+      security: []
+      summary: Complete sign in with a 6 digit authenticator code
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [challenge_id, code]
+              properties:
+                challenge_id: { type: string, format: uuid }
+                code: { type: string, pattern: '^[0-9]{6}$' }
+      responses:
+        '200':
+          description: Signed in
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /auth/logout:
+    post:
+      tags: [Auth]
+      summary: Sign out and revoke this device's token (the app blocks this while anything is waiting to send)
+      responses:
+        '204':
+          description: Signed out
+  /me:
+    get:
+      tags: [Auth]
+      summary: Current user, tenant settings and roles
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Me'
+        '401':
+          $ref: '#/components/responses/Error'
+  /audits:
+    get:
+      tags: [Audits]
+      summary: Audits and sections assigned to the current user
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [data]
+                properties:
+                  data:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/AuditSummary'
+  /audit-sections/{id}/bundle:
+    get:
+      tags: [Audits]
+      summary: Full offline package for one audit section (gzip JSON)
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK. Served with Content-Encoding gzip.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Bundle'
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /sync/push:
+    post:
+      tags: [Sync]
+      summary: Send local changes. One result per op, in the same order.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id, ops]
+              properties:
+                device_id: { type: string, format: uuid }
+                ops:
+                  type: array
+                  maxItems: 500
+                  items:
+                    $ref: '#/components/schemas/Op'
+      responses:
+        '200':
+          description: Results
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [results]
+                properties:
+                  results:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/OpResult'
+        '401':
+          $ref: '#/components/responses/Error'
+        '429':
+          $ref: '#/components/responses/Error'
+  /sync/pull:
+    get:
+      tags: [Sync]
+      summary: Changes since a cursor for one audit section
+      parameters:
+        - name: audit_section_id
+          in: query
+          required: true
+          schema: { type: string, format: uuid }
+        - name: cursor
+          in: query
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 1000, default: 1000 }
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PullResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+        '403':
+          $ref: '#/components/responses/Error'
+  /photos/{id}/file:
+    get:
+      tags: [Photos]
+      summary: Redirect to a short-lived signed URL for a photo file
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: variant
+          in: query
+          required: true
+          schema:
+            type: string
+            enum: [thumb, preview, report, original]
+      responses:
+        '302':
+          description: Redirect to a signed URL valid for 5 minutes
+        '403':
+          $ref: '#/components/responses/Error'
+        '404':
+          $ref: '#/components/responses/Error'
+  /photos/{id}/uploads:
+    post:
+      tags: [Photos]
+      summary: Start or resume a resumable upload for a photo whose metadata is already synced
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [bytes, sha256, mime]
+              properties:
+                bytes: { type: integer, format: int64, minimum: 1 }
+                sha256: { type: string, pattern: '^[a-f0-9]{64}$' }
+                mime: { type: string, enum: [image/jpeg, image/heic, image/png] }
+                kind:
+                  type: string
+                  enum: [photo, remediation_photo]
+                  default: photo
+      responses:
+        '200':
+          description: Upload session (existing session returned if one is open for this photo)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+        '409':
+          description: Photo already stored with this sha256
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /uploads/{id}:
+    get:
+      tags: [Photos]
+      summary: Upload status, to resume after a drop
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: OK
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+    put:
+      tags: [Photos]
+      summary: Append one chunk at the given offset
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+        - name: Upload-Offset
+          in: header
+          required: true
+          schema: { type: integer, format: int64, minimum: 0 }
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              contentEncoding: binary
+      responses:
+        '200':
+          description: Chunk stored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+        '409':
+          description: Offset does not match received bytes; resume from received_bytes
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UploadSession'
+  /uploads/{id}/complete:
+    post:
+      tags: [Photos]
+      summary: Finish the upload; the server checks size and sha256
+      parameters:
+        - $ref: '#/components/parameters/IdPath'
+      responses:
+        '200':
+          description: Stored
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [photo_id, upload_status]
+                properties:
+                  photo_id: { type: string, format: uuid }
+                  upload_status: { type: string, enum: [stored] }
+        '422':
+          description: Size or sha256 mismatch; the session is reset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+  /devices/wipe-confirmed:
+    post:
+      tags: [Devices]
+      summary: Called by a revoked device after it wiped its data. Authenticated by the revoked token, accepted only for this call.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [device_id]
+              properties:
+                device_id: { type: string, format: uuid }
+      responses:
+        '204':
+          description: Recorded
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+  parameters:
+    IdPath:
+      name: id
+      in: path
+      required: true
+      schema: { type: string, format: uuid }
+  responses:
+    Error:
+      description: Error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+  schemas:
+    Error:
+      type: object
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          description: Stable machine code
+          enum:
+            - invalid_credentials
+            - account_locked
+            - two_factor_invalid
+            - device_revoked
+            - token_expired
+            - forbidden
+            - not_found
+            - validation
+            - rate_limited
+            - upload_mismatch
+            - already_stored
+            - server_error
+        message: { type: string }
+        wipe:
+          type: boolean
+          description: Present and true with device_revoked. The app must wipe all local data.
+        fields:
+          type: object
+          additionalProperties:
+            type: array
+            items: { type: string }
+    LoginRequest:
+      type: object
+      required: [email, password, device]
+      properties:
+        email: { type: string, format: email }
+        password: { type: string }
+        device:
+          $ref: '#/components/schemas/DeviceInfo'
+    DeviceInfo:
+      type: object
+      required: [device_id, model, os_version, app_version]
+      properties:
+        device_id: { type: string, format: uuid, description: Made once per install }
+        model: { type: string }
+        os_version: { type: string }
+        app_version: { type: string }
+    TokenResponse:
+      type: object
+      required: [token, user]
+      properties:
+        token: { type: string }
+        user:
+          $ref: '#/components/schemas/Me'
+    TwoFactorRequired:
+      type: object
+      required: [two_factor_required, challenge_id]
+      properties:
+        two_factor_required: { type: boolean, const: true }
+        challenge_id: { type: string, format: uuid }
+    Me:
+      type: object
+      required: [id, name, email, tenant]
+      properties:
+        id: { type: string, format: uuid }
+        name: { type: string }
+        email: { type: string, format: email }
+        tenant:
+          type: object
+          required: [id, name, settings]
+          properties:
+            id: { type: string, format: uuid }
+            name: { type: string }
+            logo_url: { type: [string, 'null'], format: uri }
+            settings:
+              $ref: '#/components/schemas/TenantSettings'
+    TenantSettings:
+      type: object
+      properties:
+        app_lock: { type: boolean, default: false }
+        offline_limit_days: { type: [integer, 'null'], minimum: 1 }
+        flag_secure: { type: boolean, default: false }
+        closeout_enabled: { type: boolean, default: true }
+        closeout_include_b: { type: boolean, default: false }
+    AuditSummary:
+      type: object
+      required: [audit_id, audit_name, year, client, site, sections]
+      properties:
+        audit_id: { type: string, format: uuid }
+        audit_name: { type: string }
+        year: { type: integer }
+        client: { type: string }
+        site: { type: string }
+        sections:
+          type: array
+          items:
+            type: object
+            required: [id, code, name, status, my_roles, items_total, items_done, published]
+            properties:
+              id: { type: string, format: uuid }
+              code: { type: string }
+              name: { type: string }
+              status: { type: string, enum: [draft, in_review, approved, published] }
+              my_roles:
+                type: array
+                items: { $ref: '#/components/schemas/AuditRole' }
+              items_total: { type: integer }
+              items_done: { type: integer }
+              published: { type: boolean }
+              closeout_active: { type: boolean }
+    AuditRole:
+      type: string
+      enum: [lead_auditor, auditor, reviewer, approver, inspector]
+    Bundle:
+      type: object
+      required: [audit, section, section_template, units, areas, items, item_lines, photos, marks, ratings, phrases, phrase_placeholders, standards, members, cursor]
+      properties:
+        audit: { $ref: '#/components/schemas/Row' }
+        section: { $ref: '#/components/schemas/Row' }
+        section_template: { $ref: '#/components/schemas/Row' }
+        units: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        areas: { type: array, items: { $ref: '#/components/schemas/Area' } }
+        items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+        item_lines: { type: array, items: { $ref: '#/components/schemas/ItemLine' } }
+        photos: { type: array, items: { $ref: '#/components/schemas/Photo' } }
+        marks: { type: array, items: { $ref: '#/components/schemas/Mark' } }
+        ratings: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        phrases: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        phrase_placeholders: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        standards: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        members: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        previous:
+          description: Last year's items, lines, photos (metadata) and marks for carry-over display
+          type: object
+          properties:
+            items: { type: array, items: { $ref: '#/components/schemas/Item' } }
+            item_lines: { type: array, items: { $ref: '#/components/schemas/ItemLine' } }
+            photos: { type: array, items: { $ref: '#/components/schemas/Photo' } }
+            marks: { type: array, items: { $ref: '#/components/schemas/Mark' } }
+        closeout:
+          type: object
+          properties:
+            remediations: { type: array, items: { $ref: '#/components/schemas/Row' } }
+            remediation_rounds: { type: array, items: { $ref: '#/components/schemas/Row' } }
+            remediation_photos: { type: array, items: { $ref: '#/components/schemas/Row' } }
+            inspections: { type: array, items: { $ref: '#/components/schemas/Row' } }
+            sign_offs: { type: array, items: { $ref: '#/components/schemas/Row' } }
+            subcontractors: { type: array, items: { $ref: '#/components/schemas/Row' } }
+        cursor: { type: integer, format: int64 }
+    Row:
+      type: object
+      description: Any syncable row. Always has the shared columns from DOMAIN.md section 3; other fields per entity.
+      required: [id, version]
+      properties:
+        id: { type: string, format: uuid }
+        version: { type: integer, format: int64 }
+        deleted_at: { type: [string, 'null'], format: date-time }
+        created_by: { type: [string, 'null'], format: uuid }
+        updated_by: { type: [string, 'null'], format: uuid }
+        client_created_at: { type: [string, 'null'], format: date-time }
+        client_updated_at: { type: [string, 'null'], format: date-time }
+      additionalProperties: true
+    Area:
+      allOf:
+        - $ref: '#/components/schemas/Row'
+        - type: object
+          required: [audit_section_id, number, name, position]
+          properties:
+            audit_section_id: { type: string, format: uuid }
+            parent_id: { type: [string, 'null'], format: uuid, description: null means area, set means sub area (one level only) }
+            number: { type: integer }
+            name: { type: string }
+            asset_tag: { type: [string, 'null'] }
+            swl: { type: [string, 'null'] }
+            position: { type: string, description: fractional index }
+            source_area_id: { type: [string, 'null'], format: uuid }
+            structure_key: { type: string, format: uuid, description: Same across audit years for the same structure (DOMAIN 9.6). Added in 1.1; server fills it if missing }
+            origin: { type: string, enum: [carried, added_web, added_site] }
+    Item:
+      allOf:
+        - $ref: '#/components/schemas/Row'
+        - type: object
+          required: [audit_section_id, area_id, number, unit_ids, status, carry_status, position]
+          properties:
+            audit_section_id: { type: string, format: uuid }
+            area_id: { type: string, format: uuid }
+            number: { type: integer }
+            rating_id: { type: [string, 'null'], format: uuid }
+            unit_ids:
+              type: array
+              items: { type: string, format: uuid }
+            status: { type: string, enum: [draft, ready_for_review, reviewed, changes_requested] }
+            carry_status: { type: string, enum: [new, carried_unchecked, kept, updated, closed_fixed] }
+            source_item_id: { type: [string, 'null'], format: uuid }
+            structure_key: { type: string, format: uuid, description: Added in 1.1, see DOMAIN 9.6 }
+            has_conflict: { type: boolean }
+            escalation:
+              description: Read only. Added in 1.1, see DOMAIN 9.3
+              type: [object, 'null']
+              properties:
+                status: { type: string, enum: [held, sent, cancelled] }
+                sent_at: { type: [string, 'null'], format: date-time }
+                acknowledged_at: { type: [string, 'null'], format: date-time }
+                acknowledged_by: { type: [string, 'null'] }
+            position: { type: string }
+    ItemLine:
+      allOf:
+        - $ref: '#/components/schemas/Row'
+        - type: object
+          required: [item_id, position, type, text]
+          properties:
+            item_id: { type: string, format: uuid }
+            position: { type: string }
+            type: { type: string, enum: [defect, risk, action, recommendation, reference] }
+            text: { type: string, maxLength: 2000 }
+            phrase_id: { type: [string, 'null'], format: uuid }
+            standard_id: { type: [string, 'null'], format: uuid }
+            timeframe_text: { type: [string, 'null'] }
+            timeframe_years: { type: [number, 'null'] }
+            photo_ref_id: { type: [string, 'null'], format: uuid }
+    Photo:
+      allOf:
+        - $ref: '#/components/schemas/Row'
+        - type: object
+          required: [kind, position, upload_status]
+          properties:
+            audit_section_id: { type: string, format: uuid, description: Added in 1.1 }
+            item_id: { type: [string, 'null'], format: uuid }
+            area_id: { type: [string, 'null'], format: uuid }
+            assignment: { type: string, enum: [unassigned, assigned, discarded], default: assigned, description: Added in 1.1 for quick capture (DOMAIN 9.2). item_id and area_id may both be null only when unassigned }
+            area_hint_id: { type: [string, 'null'], format: uuid, description: Added in 1.1 }
+            kind: { type: string, enum: [finding, general_arrangement] }
+            position: { type: string }
+            sha256: { type: [string, 'null'] }
+            width: { type: [integer, 'null'] }
+            height: { type: [integer, 'null'] }
+            mime: { type: [string, 'null'] }
+            bytes: { type: [integer, 'null'] }
+            taken_at: { type: [string, 'null'], format: date-time }
+            gps_lat: { type: [number, 'null'] }
+            gps_lng: { type: [number, 'null'] }
+            upload_status: { type: string, enum: [pending, uploading, stored] }
+            source_photo_id: { type: [string, 'null'], format: uuid }
+    Mark:
+      allOf:
+        - $ref: '#/components/schemas/Row'
+        - type: object
+          required: [photo_id, shape, colour, outline, geometry, stroke, position]
+          properties:
+            photo_id: { type: string, format: uuid }
+            shape: { type: string, enum: [arrow, pin, point, line, circle] }
+            colour: { type: string, enum: [red, yellow, blue, white] }
+            outline: { type: string, enum: [white, black, none], default: white }
+            stroke: { type: string, enum: [thin, normal, thick], default: normal }
+            geometry:
+              description: Normalised 0..1 coordinates, see DOMAIN.md 5.5
+              oneOf:
+                - type: object
+                  required: [from, to]
+                  properties:
+                    from: { $ref: '#/components/schemas/Point' }
+                    to: { $ref: '#/components/schemas/Point' }
+                - type: object
+                  required: [at]
+                  properties:
+                    at: { $ref: '#/components/schemas/Point' }
+                - type: object
+                  required: [center, rx, ry]
+                  properties:
+                    center: { $ref: '#/components/schemas/Point' }
+                    rx: { type: number, minimum: 0, maximum: 1 }
+                    ry: { type: number, minimum: 0, maximum: 1 }
+            line_id: { type: [string, 'null'], format: uuid }
+            position: { type: string }
+    Point:
+      type: array
+      minItems: 2
+      maxItems: 2
+      items: { type: number, minimum: 0, maximum: 1 }
+    FieldChange:
+      type: object
+      required: [base, value]
+      properties:
+        base: { description: Value the device saw before the edit. Any JSON type. }
+        value: { description: New value. Any JSON type. }
+    Op:
+      type: object
+      required: [op_id, entity, entity_id, action, client_at]
+      properties:
+        op_id: { type: string, format: uuid }
+        entity:
+          type: string
+          enum: [area, item, item_line, photo, mark, remediation, remediation_round, remediation_photo, inspection, sign_off]
+        entity_id: { type: string, format: uuid }
+        action: { type: string, enum: [create, update, delete] }
+        fields:
+          type: object
+          description: For update. Field name to base and value.
+          additionalProperties:
+            $ref: '#/components/schemas/FieldChange'
+        data:
+          type: object
+          description: For create. Full row as in the entity schema.
+          additionalProperties: true
+        client_at: { type: string, format: date-time }
+        meta:
+          type: object
+          description: Added in 1.1. Optional context stored in the change event meta.
+          properties:
+            input_method: { type: string, enum: [typed, dictated, phrase] }
+    OpResult:
+      type: object
+      required: [op_id, result]
+      properties:
+        op_id: { type: string, format: uuid }
+        result: { type: string, enum: [applied, duplicate, conflict, renumbered, rejected] }
+        version: { type: integer, format: int64 }
+        reason:
+          type: string
+          enum: [forbidden, locked_published, validation, not_found]
+        message: { type: string }
+        new_number: { type: integer, description: With renumbered }
+        conflicts:
+          type: array
+          description: With conflict. One entry per conflicting field.
+          items:
+            type: object
+            required: [conflict_id, field, server_value, your_value]
+            properties:
+              conflict_id: { type: string, format: uuid }
+              field: { type: string }
+              server_value: {}
+              your_value: {}
+              server_changed_by: { type: string }
+        row:
+          $ref: '#/components/schemas/Row'
+    PullResponse:
+      type: object
+      required: [changes, conflicts, next_cursor, has_more]
+      properties:
+        changes:
+          type: array
+          items:
+            type: object
+            required: [entity, row]
+            properties:
+              entity:
+                type: string
+                enum: [area, item, item_line, photo, mark, rating, phrase, phrase_placeholder, standard, unit, member, remediation, remediation_round, remediation_photo, inspection, sign_off, subcontractor, section]
+              row: { $ref: '#/components/schemas/Row' }
+        conflicts:
+          type: array
+          items:
+            type: object
+            required: [conflict_id, entity, entity_id, field, status]
+            properties:
+              conflict_id: { type: string, format: uuid }
+              entity: { type: string }
+              entity_id: { type: string, format: uuid }
+              field: { type: string }
+              status: { type: string, enum: [open, resolved] }
+              resolved_value: {}
+        section_locked: { type: boolean, description: True once the section is published }
+        next_cursor: { type: integer, format: int64 }
+        has_more: { type: boolean }
+    UploadSession:
+      type: object
+      required: [upload_id, photo_id, bytes, received_bytes, chunk_size, status]
+      properties:
+        upload_id: { type: string, format: uuid }
+        photo_id: { type: string, format: uuid }
+        bytes: { type: integer, format: int64 }
+        received_bytes: { type: integer, format: int64 }
+        chunk_size: { type: integer, default: 2097152 }
+        status: { type: string, enum: [open, complete] }
+        expires_at: { type: string, format: date-time }

@@ -1,0 +1,20 @@
+---
+description: DPW product standards for every change in web and android
+alwaysApply: true
+---
+
+# DPW standards
+
+- Product: DPW (Digital Plant Walk), structural safety and integrity audits. Client: Blue Consult. Built by Charsley Digital.
+- Source of truth: docs/DOMAIN.md, docs/api/openapi.yaml, docs/SCREENS.md, docs/wireframes. Read the relevant part before changing code. If code and docs disagree, fix one of them in the same commit and log it in docs/DECISIONS-LOG.md.
+- Design standard: intuitive, simple and effective. When adding a feature, look again at menus, process and the user's path so the product never becomes a patchwork. One primary action per screen, sentence case labels, large tap targets on the phone.
+- Brand: navy #0B2545 and amber #F2A900, logos in assets/brand. Never redraw the logo.
+- Versions: always the latest stable Laravel, PHP, Filament, Livewire, Kotlin, Compose and AndroidX libraries at the time of install. Never pin to an older major.
+- Offline first on the phone: every write goes to Room with its outbox op in one transaction.
+- Every change to audit data goes through the domain services and writes a change event. change_events is append-only.
+- Permissions are checked by policies per audit, never only in views.
+- Published report versions never change; corrections open a new revision.
+- All data, photos, reports and backups stay in South Africa. No third-party service receives audit content.
+- No prices in code, seed data or docs.
+- No em dashes in UI text. South African English spelling.
+- Every feature ships with tests; keep the suite green.

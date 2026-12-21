@@ -1,0 +1,152 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+# Avoid running two jobs on the same branch at once.
+concurrency:
+  group: ci-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    # Every job works inside /web — this is a monorepo with the Android
+    # app in /android.
+    working-directory: web
+
+jobs:
+  lint:
+    name: Pint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+
+      - name: Cache composer
+        uses: actions/cache@v4
+        with:
+          path: web/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('web/composer.lock') }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Pint (dry run)
+        run: ./vendor/bin/pint --test
+
+  stan:
+    name: Larastan
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+          # Horizon requires pcntl/posix at platform-check time; the Linux
+          # PHP image has them, but list them so setup-php wires them up.
+          extensions: pcntl, posix, intl, gd, bcmath, zip, pdo_pgsql
+
+      - name: Cache composer
+        uses: actions/cache@v4
+        with:
+          path: web/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('web/composer.lock') }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Larastan
+        run: ./vendor/bin/phpstan analyse --no-progress
+
+  test:
+    name: Pest
+    runs-on: ubuntu-latest
+
+    # Postgres service so feature tests that hit the DB run against the
+    # real driver rather than SQLite. Phase W1's suite still uses SQLite
+    # in-memory (see phpunit.xml) but W2's migrations will swap this on.
+    services:
+      pgsql:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_DB: dpw_test
+          POSTGRES_USER: dpw_owner
+          POSTGRES_PASSWORD: dpw_owner_ci
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd="pg_isready -U dpw_owner -d dpw_test"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=10
+
+      redis:
+        image: valkey/valkey:8-alpine
+        ports:
+          - 6379:6379
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+          extensions: pcntl, posix, intl, gd, bcmath, zip, pdo_pgsql, redis
+
+      - name: Cache composer
+        uses: actions/cache@v4
+        with:
+          path: web/vendor
+          key: ${{ runner.os }}-composer-${{ hashFiles('web/composer.lock') }}
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Prepare env
+        run: |
+          cp .env.example .env
+          php artisan key:generate --ansi
+
+      - name: Pest
+        env:
+          DB_CONNECTION: pgsql
+          DB_HOST: 127.0.0.1
+          DB_PORT: 5432
+          DB_DATABASE: dpw_test
+          DB_USERNAME: dpw_owner
+          DB_PASSWORD: dpw_owner_ci
+          DB_OWNER_USERNAME: dpw_owner
+          DB_OWNER_PASSWORD: dpw_owner_ci
+          REDIS_HOST: 127.0.0.1
+          REDIS_PORT: 6379
+        run: ./vendor/bin/pest
+
+  audit:
+    name: composer audit
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: shivammathur/setup-php@v2
+        with:
+          php-version: '8.5'
+          coverage: none
+          tools: composer:v2
+
+      - name: Install dependencies
+        run: composer install --no-interaction --no-progress --prefer-dist
+
+      - name: Audit
+        run: composer audit

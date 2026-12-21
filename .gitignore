@@ -1,0 +1,35 @@
+# Secrets. Never commit these.
+**/.env
+**/.env.*
+!**/.env.example
+**/*.keystore
+**/*.jks
+**/keystore.properties
+
+# PHP and Node build output
+web/vendor/
+web/node_modules/
+web/public/build/
+web/public/hot
+web/public/storage
+web/storage/*.key
+web/bootstrap/cache/*.php
+web/.phpunit.result.cache
+web/.phpunit.cache/
+
+# Playwright artefacts
+web/test-results/
+web/playwright-report/
+web/blob-report/
+
+# Android
+android/.gradle/
+android/**/build/
+android/local.properties
+android/.idea/
+
+# OS and editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/

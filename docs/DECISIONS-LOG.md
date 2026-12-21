@@ -1,0 +1,128 @@
+# DPW decisions log
+
+Cursor adds a dated line here for every decision it makes while building: versions installed, deviations from the wireframes, anything that changes the spec. Keep each entry short: date, decision, reason.
+
+## Made in the spec (20 Dec 2026)
+
+- One sub area level only, matching the report's installations.
+- Areas are per audit section and copied from last year with source links, so on-site additions never change last year's record.
+- Line numbers come from order; photo numbers are assigned when the report is built; item and area numbers are stored and the server gives the next free number on a clash.
+- Offline edits merge per field; same-field clashes are kept as conflicts for the reviewer on the web.
+- Photo marks are stored as normalised vectors and drawn as SVG in the PDF and viewer, and flattened into a copy for Word.
+- PDF and Word come from one compiled report object so they always match.
+- Close-out is part of the build (phases W9 and A7), with Mailgun emails at each status change.
+- Usage is recorded per audit for billing per audit plus hosting. No prices in the system.
+- Extras chosen by Paul (20 Dec 2026): voice to text, quick capture, AAA escalation, year-on-year trends. Built after the January prototype with CURSOR_PROMPT_PHASE_EXTRAS.md.
+- QR tags on structures were on the shortlist and dropped (20 Dec 2026): Daniel Barnard at Blue Consult confirmed on WhatsApp the same day that plants are too corrosive and prone to spillage for stuck-on tags to survive, and added "Keep it simple for now. If you over complicate it then they won't go for it." Site plan pins were considered and left out too. The `qr_tags` entity, the `/tags/{code}` endpoint, the `QrTag` schema and the X5 step have been removed from the spec; `structure_key` stays because trends still need it.
+- Voice to text (X3) was confirmed useful on the same WhatsApp (Daniel Barnard, 20 Dec 2026). He pointed out that many report phrases repeat and should be picked from a dropdown; voice to text covers what is not in the library. Both are already in the spec (phrase library in B8, phrase chips on capture, on-device voice in DOMAIN 9.1).
+- structure_key on areas and items links the same structure across audit years, for year-on-year trends.
+- Voice to text uses on-device recognition only; no audio leaves the phone.
+- Blue Consult tenant sizing (20 Dec 2026, WhatsApp from Daniel Barnard): about 8 people involved administratively. Used to size the seeder in W3 (eight office staff plus the auditors), and to keep W10 usage tracking per-tenant rather than per-seat.
+
+## Open (see README, Decisions to make)
+
+- Repo layout and Android package (default monorepo, za.co.charsleydigital.dpw).
+- Hosting provider and backup location in South Africa.
+- When an audit counts for billing (default: first section published).
+- Minimum Android version (proposed Android 10).
+- Subcontractor access (emails only in the first release).
+- Close-out scope (AAA and A by default).
+- Several photos per item in Table B.
+- Report sign-off and logo placement, and a Word source report for the layout test.
+- App lock and offline time limit.
+- Voice to text phone support, escalation hold time, and whether unreviewed AAA findings may be emailed to the mine.
+
+## Log
+
+### 20 Dec 2026 — server, deploy and release scaffolding
+
+- **Hosting.** DPW runs on the shared Johannesburg box (41.72.157.26) under `/opt/dpw`, alongside PPRC, SAPRF, NRAPA, CentreVision, DeadCenter, Licentra and Shooting Sports, following the same compose + bind-mount pattern each of those uses. CURSOR_PROMPT_WEB.md section B12 originally said "separate from other production apps"; this is amended to "own isolated Compose stack on the shared Johannesburg host" and the DPW rule enforces the isolation (project directory, pinned network name, env scrub in `scripts/deploy.sh`).
+- **Server-standard rule.** Added `C:\laragon\www\.cursor\rules\server-standard.mdc` as a shared always-on rule that every Docker project on the box now follows. DPW's project-specific rule at `C:\laragon\www\.cursor\rules\dpw-server.mdc` only records what differs.
+- **Public URL.** `https://dpw.charsleydigital.co.za` (decided 20 Dec 2026, see the entry below). `APP_URL` is read from `.env`; `scripts/deploy.sh` refuses non-https or `example` placeholders. All email and viewer invites resolve from `APP_URL`, so swapping the domain later is a `.env` edit plus a container recreate.
+- **Published port.** `127.0.0.1:8101:80` proposed. To be confirmed with `sudo ss -tulpn | grep LISTEN` before first boot and committed to the port register in `server-standard.mdc`.
+- **Container queue runtime.** The `queue` container runs Laravel Horizon, not `queue:work`. Horizon's own process management keeps workers healthy and the container restart signal is TERM-safe.
+- **Private MinIO.** Both buckets (`dpw-photos`, `dpw-reports`) are created private. No `mc anonymous set download`. Photos and reports are served only via short-lived signed URLs (5 minutes) or an authenticated streaming controller. The `reports` bucket has MinIO versioning enabled so published report bytes are retrievable even if the storage key is overwritten.
+- **Internal services.** MinIO and Gotenberg have no host publish and no NPM entry. They are reachable only from the `dpw_default` network by container name.
+- **Two Postgres roles.** `dpw_owner` owns the schema and runs migrations (via the entrypoint's env override). `dpw_app` is what the running containers use. Phase W2's migration revokes UPDATE, DELETE and TRUNCATE on `change_events` from `dpw_app`, per DOMAIN section 3.5 / web prompt B2 step 17. `docker/postgres-init/10-create-app-role.sh` creates `dpw_app` with LOGIN on first boot.
+- **PHP runtime.** Dockerfile currently builds on `php:8.4-fpm-bookworm` as a safe current stable. Phase W1 confirms the latest stable that every dependency supports and bumps to 8.5/8.6 if everything is green.
+
+### Open from this entry
+
+- Second South African backup location (phase W10). `scripts/backup.sh` writes locally; extend it with the off-box target once chosen.
+- Minimum Android SDK (default 29 / Android 10; confirm against Blue Consult's phones in phase A1).
+- Keystore SHA-256 fingerprint — record here when the keystore is generated (passwords stay out of this file).
+
+### 20 Dec 2026 — phase W1 scaffolded
+
+Versions used (all latest stable at install time). The spec's Part A says "always the latest stable Laravel, PHP, Filament, Livewire ... at the time of install, never an older major" — this entry records what was current on 20 Dec 2026 so phase W2 and beyond start from a known floor.
+
+| Package | Version | Notes |
+|---|---|---|
+| PHP | 8.5 | Laptop runs 8.5.12; Dockerfile base is `php:8.5-fpm-bookworm`. Spec Part A names PHP 8.6 as released on 19 Nov 2026; 8.5 is used until every dependency supports 8.6 cleanly. Bump in a later phase and log it here. |
+| Laravel | 13.17 | `laravel/framework ^13.17` |
+| Filament | 5.12 | `filament/filament ^5.12`, the current major per the spec |
+| Livewire | 4.4 | `livewire/livewire ^4.4` (Filament 5 requires it) |
+| Horizon | 5.52 | `laravel/horizon ^5.52` |
+| Pennant | 1.28 | `laravel/pennant ^1.28` |
+| Sanctum | 4.5 | `laravel/sanctum ^4.5` |
+| Pest | 4.7 | `pestphp/pest ^4.7` plus `pestphp/pest-plugin-laravel ^4.1` |
+| Larastan | 3.16 | `larastan/larastan ^3.16`; `phpstan.neon` starts at level 5 and climbs in later phases |
+| Pint | 1.27 | `laravel/pint ^1.27` |
+| Flysystem S3 | 3.35 | `league/flysystem-aws-s3-v3 ^3.35` |
+| Predis | 3.8 | `predis/predis ^3.8` — Valkey speaks the Redis wire protocol, so the driver stays `redis` |
+| Mailgun | 8.2 | `symfony/mailgun-mailer ^8.2` + `symfony/http-client ^8.2` |
+| Node | 24 | `node:24-bookworm-slim` in the Vite build stage |
+| Tailwind | 4.0 | Via `@tailwindcss/vite` — no `tailwind.config.js` or `postcss.config.js` |
+
+Composer resolved the lock file with `--ignore-platform-req=ext-pcntl --ignore-platform-req=ext-posix` because the Windows build of PHP ships without those two extensions, and Horizon requires both. The Linux runtime image has `pcntl` installed via `docker-php-ext-install` and `posix` is built into the Debian PHP by default, so production runs clean.
+
+### Notable scaffolding decisions
+
+- **Panel shape.** One Filament panel named `app` at `/app`. The default `AdminPanelProvider` that `filament:install --panels` generates was deleted so there is exactly one panel. Brand colours (`#0B2545` navy primary, `#F2A900` amber accent) are set with `Color::hex()`. Brand logos (`DPW_logo.svg`, `DPW_logo_white.svg` for dark mode, `DPW_icon.svg` for favicon) are copied into `web/public/img/brand/` from `assets/brand/`; keep the two in sync when the brand assets change.
+- **Eight navigation items.** `Dashboard`, `Audit setup`, `Review queue`, `Publish`, `Report preview`, `Close-out`, `Library`, `Users and devices`, in that order, sentence case, per CURSOR_PROMPT_WEB.md B8. Scaffolded as flat top-level pages (not `NavigationGroup::make(...)` wrappers, which Filament 5 hides when they contain no resources) via a thin `App\Filament\App\Pages\PlaceholderPage` base class that each phase replaces with the real resources. Each stub has its own slug, heroicon and sort key (20/30/40/50/60/70/80; Dashboard's built-in `-2` keeps it at the top) and reuses `resources/views/filament/app/pages/placeholder.blade.php` so one view renders every phase-marker card. Platform admin items (`Tenants`, `Usage`) come in phase W10.
+- **Panel access gate.** `User` implements `Filament\Models\Contracts\FilamentUser` with `canAccessPanel(): true`. Phase W2 narrows this to the six real roles (owner, manager, inspector, draughtsman, sales, platform admin) tied to a tenant — the "always-true" today is a known W1 shortcut, not the final policy.
+- **Two Postgres connections.** `config/database.php` has `pgsql` (runtime, `DB_USERNAME=dpw_app`) and `pgsql_owner` (schema owner, `DB_OWNER_USERNAME=dpw_owner`). Phase W2 migrates with `artisan migrate --database=pgsql_owner` and revokes `UPDATE/DELETE/TRUNCATE` on `change_events` from `dpw_app` (DOMAIN section 3.5 / web prompt B2 step 17).
+- **Two S3 disks.** `s3-photos` (bucket `dpw-photos`) and `s3-reports` (bucket `dpw-reports`). Both `visibility: private` and `throw: true` because every read goes through signed URLs or an authenticated streaming controller.
+- **Sync primitives wired early.** `install:api` published `routes/api.php` and migrated `personal_access_tokens`. Pennant's `features` table is migrated. `User` model still needs the `HasApiTokens` trait and the `FilamentUser` interface (phase W2 / W3 scope).
+- **Health check.** Laravel 13 ships `/up` by default via `->withRouting(health: '/up')` in `bootstrap/app.php`. The Docker healthcheck curls it. A Pest smoke test asserts 200.
+- **CI.** `.github/workflows/ci.yml` runs four jobs: Pint `--test`, Larastan, Pest (with Postgres 16 and Valkey as services), `composer audit`. Every job scopes to `working-directory: web` because the repo is a monorepo. Baseline is green on this scaffolding (0 Pint issues, 0 Larastan errors, 12 Pest tests passing — `/up` smoke, two panel login tests, and a dataset-driven test that walks all eight sidebar URLs for an authenticated user — no audit advisories).
+
+### 20 Dec 2026 — phase W2 data model, change log and services
+
+Built the DPW data model, the append-only change log and the domain write path on top of the W1 panel shell. Everything is backed by Pest (40 tests, 615 assertions, green) and a Playwright smoke suite (3 tests, green).
+
+#### Database
+
+- **Two local Postgres roles.** `dpw_owner` owns the schema and runs migrations; `dpw_app` is the runtime role the app uses. Created on the Laragon Postgres 18 instance as well, matching production. `config/database.php` now has a `pgsql_owner` connection and `database.migrations.connection` defaults to it so `artisan migrate` always uses the owner role. Tests use the same split (`tests/Concerns/RefreshDpwDatabase` migrates as owner, transacts as app).
+- **17 migrations.** `dpw_seq` sequence, tenants + users (with MFA cols, failed_logins, locked_until, registration_number, tenant_role, is_platform_admin), structure (clients, sites, section_templates, units), library (ratings with `escalate`, standards, standard_clauses, phrases, phrase_placeholders), devices + Sanctum, audits + audit_sections + audit_members, areas with the `dpw_areas_one_level` PL/pgSQL trigger (`check_violation` on sub-sub-area), items with `structure_key` and `carry_status`, photos (with `assignment` enum + `photos_exactly_one_owner_ck` CHECK), photo_upload_sessions, marks, comments, suggestions, **change_events** (append-only, with `seq`, `prev_hash`, `hash`, `op_id` unique, `meta`), conflicts, report_versions + report_builds, viewers + viewer_grants + viewer_login_codes + view_events, close-out tables (subcontractors, site_contacts with `notify_escalations`, remediations, remediation_rounds, remediation_photos, inspections, sign_offs, notification_logs), usage_events + storage_snapshots, and finally the grant-revoke on `change_events`. Self-referencing FKs (audits.previous_audit_id, audit_sections.source_section_id, areas.parent_id + source_area_id, items.source_item_id, photos.source_photo_id) are added in a follow-up `Schema::table()` after `Schema::create()` so the PK exists before Laravel builds the FK.
+- **Append-only enforced at DB level.** Migration 17 revokes UPDATE, DELETE, TRUNCATE on `change_events` from `dpw_app`. Verified live and in Pest: dpw_app's SELECT works, UPDATE/DELETE/TRUNCATE each raise `permission denied for table change_events`.
+
+#### Code
+
+- **33 PHP backed enums** in `app/Enums/{Audit,Library,People,Access,History,Publishing,Closeout,Usage}/` cover every status, type, role, channel and action column.
+- **Tenant context + Syncable.** `App\Support\Tenancy\TenantContext` (per-request singleton) + `BelongsToTenant` trait with `TenantScope` auto-fill tenant_id and global-scope every tenant-scoped query. `App\Support\Sync\Syncable` stamps `version = nextval('dpw_seq')` and `client_*_at` on every save. Two abstract bases keep models short: `TenantModel` (admin / library / reference) and `AuditSyncableModel` (audit data).
+- **41 models**, each instantiating cleanly, with enum casts and the right relationships. Items have no `name` column (identified by area+number); `User::roleOnAudit()` reads from `audit_members`.
+- **`ChangeLogger::record()`** writes one event inside the caller's transaction, under `SELECT ... FOR UPDATE` on the audit_section row, with `sha256(canonical_json || prev_hash)` chaining. `CanonicalJson::encode` sorts keys recursively and uses `JSON_PRESERVE_ZERO_FRACTION` so the Kotlin port can recompute the same hash. `ChainVerifier::verifyAll()` re-walks every chain; `php artisan dpw:verify-chains` is scheduled nightly at 02:15 SAST in `bootstrap/app.php`.
+- **Helpers.** `Numbering::nextFree()` uses `pg_advisory_xact_lock` (transaction-scoped) so a failing callback doesn't leave an orphaned lock. `FractionalIndex::between()` is driven by `docs/fixtures/fractional-index.json` (10 happy cases, 7 invalid cases) so the Kotlin port can share the same fixture.
+- **Domain services.** `AreaService` (create root + sub-area, rename) and `ItemService` (create, rate) each run in one transaction and emit a change_event. 2 Pest tests cover the create→create→rate chain and the sub-area-under-sub-area rejection (both at the service and the DB trigger).
+
+#### DemoSeeder + acceptance
+
+- `DemoSeeder` builds Blue Consult: 1 tenant, 1 admin (`admin@blueconsult.test` / `dpw-pilot-2026`), 1 client, 1 site, section C with 15 mills, 4 ratings (AAA / A / B / OK, with `escalate=true` on AAA and A), 40 phrases, 1 on-site audit, 13 areas, 62 items (close to the "~60" target), 106 change_events (one per area + item + rating). Retired `DevUserSeeder`.
+- 6 acceptance tests cover: seed counts (13 areas, 55-70 items), dpw_app refused UPDATE / DELETE / TRUNCATE on change_events, sub-area under sub-area refused by service and DB trigger, chain intact end to end.
+- **Playwright smoke suite** (`web/tests/e2e/`) boots `php artisan serve`, reseeds, signs in as the tenant admin, and verifies the dashboard + all 8 nav items render. Chromium headless, `npm run test:e2e`.
+
+#### Deferred to W3
+
+- **Policies.** `User::canAccessPanel()` now requires `tenant_id` + `tenant_role` (platform admins always pass) but model policies are not wired yet. W3 adds policies per model from the DOMAIN section 4 role matrix, drops the gate shortcut and writes the permission-matrix Pest test that walks every role against every action.
+- **ItemComparison + previous_rating/previous_item** columns are not in W2's schema. Carry-forward lives on `source_item_id` for now; the richer "what changed since last year" diff lands with the audit list + review UI in W3.
+
+### 20 Dec 2026 — public domain chosen
+
+- **`https://dpw.charsleydigital.co.za`** is the production domain for the first release. It is a Charsley Digital subdomain, put in place until Blue Consult decide on their own domain (Daniel Barnard, WhatsApp 20 Dec 2026, has not picked one yet).
+- Applied to: `.cursor/rules/dpw-server.mdc` (Public URL, Android release row), `docs/api/openapi.yaml` (server default), `web/.env.example` (`APP_URL`), `web/docker-compose.prod.yml` (NPM proxy comment), `android/README-RELEASE.md` (release build type and command examples). Staging domain remains `<DPW_STAGING_DOMAIN>` until a staging target is chosen.
+- All email bodies, viewer invites and share links read from `APP_URL`, so moving to a client-owned domain later is an `.env` edit, a container recreate, a new NPM entry with a Let's Encrypt cert, and an Android `release` build with the new `BASE_URL`. The previous domain stays active on NPM until the Android release is out, so in-the-field phones keep working through the switch.
+
+### 21 Dec 2026 — git remote
+
+- Remote is `https://github.com/vassago85/DPW.git`, branch `main`. The local repo already existed with no commits; the first commit is the monorepo as it stands after phases W1 and W2. `web/.env`, `web/vendor` and `web/node_modules` stay out of git.
