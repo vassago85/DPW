@@ -43,3 +43,20 @@ test('each navigation item in the staff panel loads for an authenticated user', 
     'users' => ['/app/users', 'Users'],
     'devices' => ['/app/devices', 'Devices'],
 ]);
+
+test('a tenant admin cannot open the tenants list', function () {
+    $admin = User::factory()->tenantAdmin()->create();
+
+    $this->actingAs($admin)
+        ->get('/app/tenants')
+        ->assertForbidden();
+});
+
+test('a platform admin can open the tenants list', function () {
+    $admin = User::factory()->platformAdmin()->create();
+
+    $this->actingAs($admin)
+        ->get('/app/tenants')
+        ->assertOk()
+        ->assertSee('Tenants');
+});

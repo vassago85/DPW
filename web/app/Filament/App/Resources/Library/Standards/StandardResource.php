@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Library\Concerns\LibraryResource as LibraryResour
 use App\Filament\App\Resources\Library\Standards\Pages\CreateStandard;
 use App\Filament\App\Resources\Library\Standards\Pages\EditStandard;
 use App\Filament\App\Resources\Library\Standards\Pages\ListStandards;
+use App\Filament\App\Resources\Library\Standards\RelationManagers\ClausesRelationManager;
 use App\Models\Standard;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -83,6 +84,13 @@ class StandardResource extends Resource
                 EditAction::make(),
                 DeleteAction::make(),
             ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            ClausesRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

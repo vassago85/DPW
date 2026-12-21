@@ -221,7 +221,7 @@ class DemoSeeder extends Seeder
 
     private function seedPhrases(string $tenantId): void
     {
-        $categories = ['defect', 'action', 'recommendation', 'risk', 'reference'];
+        $categories = ['defect', 'action', 'recommendation', 'risk', 'standard'];
         $samples = [
             'Surface corrosion observed on {component}.',
             'Loose fastenings at {location}.',

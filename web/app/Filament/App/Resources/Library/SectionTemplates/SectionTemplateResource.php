@@ -6,6 +6,7 @@ use App\Filament\App\Resources\Library\Concerns\LibraryResource as LibraryResour
 use App\Filament\App\Resources\Library\SectionTemplates\Pages\CreateSectionTemplate;
 use App\Filament\App\Resources\Library\SectionTemplates\Pages\EditSectionTemplate;
 use App\Filament\App\Resources\Library\SectionTemplates\Pages\ListSectionTemplates;
+use App\Filament\App\Resources\Library\SectionTemplates\RelationManagers\UnitsRelationManager;
 use App\Models\SectionTemplate;
 use BackedEnum;
 use Filament\Actions\DeleteAction;
@@ -117,6 +118,13 @@ class SectionTemplateResource extends Resource
                 EditAction::make(),
                 DeleteAction::make(),
             ]);
+    }
+
+    public static function getRelations(): array
+    {
+        return [
+            UnitsRelationManager::class,
+        ];
     }
 
     public static function getPages(): array

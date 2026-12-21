@@ -6,7 +6,6 @@ use App\Enums\Library\PhraseCategory;
 use App\Models\Concerns\TenantModel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
-use Illuminate\Database\Eloquent\Relations\HasMany;
 
 /**
  * A finding or recommendation phrase from the library. Picked by
@@ -27,11 +26,5 @@ class Phrase extends TenantModel
     public function standard(): BelongsTo
     {
         return $this->belongsTo(Standard::class);
-    }
-
-    /** @return HasMany<PhrasePlaceholder, $this> */
-    public function placeholders(): HasMany
-    {
-        return $this->hasMany(PhrasePlaceholder::class);
     }
 }

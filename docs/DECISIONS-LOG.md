@@ -132,6 +132,13 @@ Built the DPW data model, the append-only change log and the domain write path o
 - **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
 - **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.
 
+### 21 Dec 2026 — Phrases list 500, units, clauses, tenants
+
+- Opening **Library → Phrases** on production returned 500. DemoSeeder had written phrase category `reference`, which is an item-line type. `PhraseCategory` only allows defect, action, recommendation, standard and risk, so Eloquent threw while casting the first seeded row. The seeder now writes `standard`, and migration `2026_12_21_120000_fix_phrase_reference_category` rewrites any existing `reference` rows so the live demo data loads after deploy.
+- Section templates now have a Units relation manager, and standards have a Clauses relation manager, so a tenant admin can maintain mills and clause text without touching code.
+- Platform admins get a Tenants resource. Tenant admins cannot open it.
+- Turnstile, MFA enforcement and lock emails stay deferred. Sign-in stays email and password so the web platform can be used while those land later.
+
 ### 21 Dec 2026 — W4a: Audit setup resource, profile page, static-analysis fixes
 
 - **Audit setup is a real resource.** `App\Filament\App\Resources\Audits\AuditResource` replaces the W1 placeholder page. The sidebar entry keeps the same label (**Audit setup**) and icon (clipboard-document-list) so staff see no churn. The list shows every audit with coloured, iconed status badges (Planning / On site / In review / Published / Closed), the client-and-site in a description line, and sections/team counts as badges; filters cover status and year.

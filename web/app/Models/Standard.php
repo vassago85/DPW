@@ -17,6 +17,7 @@ class Standard extends TenantModel
         return $this->hasMany(StandardClause::class);
     }
 
+    /** @return BelongsTo<Client, $this> */
     public function client(): BelongsTo
     {
         return $this->belongsTo(Client::class);
