@@ -11,6 +11,14 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One finding, recommendation or free note on an item. Stores both the
  * resolved text (after placeholder fill-in) and a reference back to the
  * library phrase it came from so counts and trends work.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $item_id
+ * @property string $position
+ * @property ItemLineType $type
+ * @property string $text
+ * @property string|null $photo_ref_id
  */
 class ItemLine extends AuditSyncableModel
 {

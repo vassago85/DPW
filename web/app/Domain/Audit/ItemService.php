@@ -35,28 +35,35 @@ final class ItemService
         ChangeEventSource $source = ChangeEventSource::Web,
         ?string $userId = null,
         ?string $deviceId = null,
+        ?int $number = null,
+        ItemCarryStatus $carryStatus = ItemCarryStatus::New,
+        ?string $sourceItemId = null,
+        ?string $structureKey = null,
+        ?string $ratingId = null,
+        ?string $position = null,
     ): Item {
-        return DB::transaction(function () use ($area, $unitIds, $source, $userId, $deviceId) {
-            $numbering = Numbering::forItem($area->id);
-
-            return $numbering->nextFree(function (int $number) use ($area, $unitIds, $source, $userId, $deviceId) {
-                $lastPosition = Item::query()
-                    ->withoutGlobalScopes()
-                    ->where('area_id', $area->id)
-                    ->whereNull('deleted_at')
-                    ->orderByDesc('position')
-                    ->value('position');
+        return DB::transaction(function () use ($area, $unitIds, $source, $userId, $deviceId, $number, $carryStatus, $sourceItemId, $structureKey, $ratingId, $position) {
+            $write = function (int $assigned) use ($area, $unitIds, $source, $userId, $deviceId, $carryStatus, $sourceItemId, $structureKey, $ratingId, $position) {
+                $lastPosition = FractionalIndex::max(
+                    Item::query()
+                        ->withoutGlobalScopes()
+                        ->where('area_id', $area->id)
+                        ->whereNull('deleted_at')
+                        ->pluck('position')
+                );
 
                 $item = new Item;
                 $item->tenant_id = $area->tenant_id;
                 $item->audit_section_id = $area->audit_section_id;
                 $item->area_id = $area->id;
-                $item->number = $number;
+                $item->number = $assigned;
                 $item->unit_ids = $unitIds;
-                $item->position = FractionalIndex::between($lastPosition, null);
+                $item->rating_id = $ratingId;
+                $item->position = $position ?? FractionalIndex::between($lastPosition, null);
                 $item->status = ItemStatus::Draft;
-                $item->carry_status = ItemCarryStatus::New;
-                $item->structure_key = (string) Str::uuid();
+                $item->carry_status = $carryStatus;
+                $item->source_item_id = $sourceItemId;
+                $item->structure_key = $structureKey ?? (string) Str::uuid();
                 $item->save();
 
                 $this->changes->record(
@@ -72,6 +79,8 @@ final class ItemService
                         'carry_status' => $item->carry_status->value,
                         'structure_key' => $item->structure_key,
                         'unit_ids' => $item->unit_ids,
+                        'source_item_id' => $item->source_item_id,
+                        'rating_id' => $item->rating_id,
                     ],
                     source: $source,
                     userId: $userId,
@@ -79,7 +88,24 @@ final class ItemService
                 );
 
                 return $item->refresh();
-            });
+            };
+
+            if ($number !== null) {
+                $taken = Item::query()
+                    ->withoutGlobalScopes()
+                    ->where('area_id', $area->id)
+                    ->where('number', $number)
+                    ->whereNull('deleted_at')
+                    ->exists();
+
+                if ($taken) {
+                    throw new \RuntimeException("Item number {$number} is already used in this area.");
+                }
+
+                return $write($number);
+            }
+
+            return Numbering::forItem($area->id)->nextFree($write);
         });
     }
 

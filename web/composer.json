@@ -15,6 +15,7 @@
         "laravel/tinker": "^3.0",
         "league/flysystem-aws-s3-v3": "^3.35",
         "livewire/livewire": "^4.4",
+        "phpoffice/phpspreadsheet": "^5.13",
         "predis/predis": "^3.8",
         "symfony/http-client": "^8.2",
         "symfony/mailgun-mailer": "^8.2"

@@ -91,6 +91,6 @@ class AppPanelProvider extends PanelProvider
             ->authMiddleware([
                 Authenticate::class,
                 SetTenantContextFromUser::class,
-            ]);
+            ], isPersistent: true);
     }
 }

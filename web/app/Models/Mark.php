@@ -14,6 +14,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * One drawn shape on top of a photo (circle, arrow, polygon, etc.).
  * Geometry stored as a normalised JSON blob so the viewer renders
  * at any zoom.
+ *
+ * @property string $id
+ * @property string $photo_id
+ * @property MarkShape $shape
+ * @property MarkColour $colour
+ * @property MarkOutline $outline
+ * @property array<string, mixed> $geometry
+ * @property MarkStroke $stroke
+ * @property string|null $line_id
+ * @property string $position
  */
 class Mark extends AuditSyncableModel
 {

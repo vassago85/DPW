@@ -63,6 +63,28 @@ final class FractionalIndex
         return self::midpoint($a, $b);
     }
 
+    /**
+     * Highest key in ASCII order. Postgres ORDER BY uses the database
+     * collation, which is not always byte order, so callers that need
+     * the last sibling should pick the max in PHP.
+     *
+     * @param  iterable<int, string|null>  $keys
+     */
+    public static function max(iterable $keys): ?string
+    {
+        $max = null;
+        foreach ($keys as $key) {
+            if (! is_string($key) || $key === '') {
+                continue;
+            }
+            if ($max === null || strcmp($key, $max) > 0) {
+                $max = $key;
+            }
+        }
+
+        return $max;
+    }
+
     public static function isValid(string $key): bool
     {
         if ($key === '') {

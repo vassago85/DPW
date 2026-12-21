@@ -10,6 +10,12 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 /**
  * A reusable "Section C" template (per site). Carries its unit label
  * terminology — some sites say "mills", others say "lines".
+ *
+ * @property string $id
+ * @property string $code
+ * @property string $name
+ * @property string|null $unit_label_singular
+ * @property string|null $unit_label_plural
  */
 class SectionTemplate extends TenantModel
 {

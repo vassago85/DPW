@@ -52,6 +52,11 @@ class CreateAudit extends CreateRecord
         /** @var Audit $record */
         $record = $this->record;
 
-        return AuditResource::getUrl('edit', ['record' => $record]);
+        $section = $record->sections()->orderBy('created_at')->first();
+        if ($section === null) {
+            return AuditResource::getUrl('edit', ['record' => $record]);
+        }
+
+        return AuditResource::getUrl('setup', ['record' => $record, 'section' => $section->id]);
     }
 }

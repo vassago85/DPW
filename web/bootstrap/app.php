@@ -1,6 +1,7 @@
 <?php
 
 use App\Http\Middleware\SecurityHeaders;
+use App\Http\Middleware\SetTenantContextFromUser;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -32,6 +33,13 @@ return Application::configure(basePath: dirname(__DIR__))
         // the browser gets them regardless of how the response is routed
         // (including through NPM, which can rewrite edge headers).
         $middleware->append(SecurityHeaders::class);
+
+        // Livewire updates post to /livewire-<hash>/update, which is not a
+        // Filament panel route. Bind the tenant from the signed-in user on
+        // every web request so setup actions can write change events.
+        $middleware->web(append: [
+            SetTenantContextFromUser::class,
+        ]);
     })
     ->withSchedule(function (Schedule $schedule): void {
         // Re-hash every change_events chain each night at 02:15 SAST.

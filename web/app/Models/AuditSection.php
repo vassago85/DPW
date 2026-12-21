@@ -17,6 +17,8 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property AuditSectionStatus $status
  * @property int $current_revision
  * @property string|null $source_section_id
+ * @property-read SectionTemplate|null $sectionTemplate
+ * @property-read Audit $audit
  */
 class AuditSection extends TenantModel
 {
@@ -30,11 +32,13 @@ class AuditSection extends TenantModel
         ];
     }
 
+    /** @return BelongsTo<Audit, $this> */
     public function audit(): BelongsTo
     {
         return $this->belongsTo(Audit::class);
     }
 
+    /** @return BelongsTo<SectionTemplate, $this> */
     public function sectionTemplate(): BelongsTo
     {
         return $this->belongsTo(SectionTemplate::class);

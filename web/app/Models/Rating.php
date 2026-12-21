@@ -8,6 +8,10 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 /**
  * AAA / A / B / OK rows used on items. Per tenant so each tenant can
  * tune its own wording and the "escalate on close-out" flag (X4).
+ *
+ * @property string $id
+ * @property string $code
+ * @property string $label
  */
 class Rating extends TenantModel
 {

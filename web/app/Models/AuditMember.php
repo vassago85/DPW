@@ -36,6 +36,7 @@ class AuditMember extends TenantModel
         return $this->belongsTo(Audit::class);
     }
 
+    /** @return BelongsTo<User, $this> */
     public function user(): BelongsTo
     {
         return $this->belongsTo(User::class);

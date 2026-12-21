@@ -54,6 +54,23 @@ class DemoSeeder extends Seeder
                 'failed_logins' => 0,
             ]);
 
+            foreach ([
+                ['Auditor A', 'auditor.a@blueconsult.test'],
+                ['Reviewer A', 'reviewer.a@blueconsult.test'],
+                ['Approver A', 'approver.a@blueconsult.test'],
+            ] as [$name, $email]) {
+                User::query()->create([
+                    'tenant_id' => $tenant->id,
+                    'name' => $name,
+                    'email' => $email,
+                    'email_verified_at' => now(),
+                    'password' => Hash::make('dpw-pilot-2026'),
+                    'tenant_role' => TenantRole::Staff,
+                    'is_platform_admin' => false,
+                    'failed_logins' => 0,
+                ]);
+            }
+
             $ratings = $this->seedRatings($tenant->id);
             $this->seedPhrases($tenant->id);
 
@@ -83,7 +100,7 @@ class DemoSeeder extends Seeder
                 'tenant_id' => $tenant->id,
                 'site_id' => $siteId,
                 'code' => 'C',
-                'name' => 'Section C',
+                'name' => 'Milling Merensky',
                 'unit_label_singular' => 'mill',
                 'unit_label_plural' => 'mills',
                 'created_at' => now(),
@@ -111,7 +128,7 @@ class DemoSeeder extends Seeder
                 'tenant_id' => $tenant->id,
                 'client_id' => $clientId,
                 'site_id' => $siteId,
-                'name' => 'Example Plant — 2026 annual',
+                'name' => 'Example Plant 2026 annual',
                 'year' => 2026,
                 'status' => AuditStatus::OnSite->value,
                 'created_at' => now(),

@@ -15,6 +15,23 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * assignment governs which owner column is set; enforced by
  * photos_exactly_one_owner_ck. "discarded" is the review-reject state
  * (X3): the row stays but references the photo via the discard log.
+ *
+ * @property string $id
+ * @property string $tenant_id
+ * @property string|null $item_id
+ * @property string|null $area_id
+ * @property string|null $audit_section_id
+ * @property PhotoKind $kind
+ * @property string $position
+ * @property string $storage_key
+ * @property string $sha256
+ * @property int $width
+ * @property int $height
+ * @property string $mime
+ * @property int $bytes
+ * @property PhotoUploadStatus $upload_status
+ * @property PhotoAssignment $assignment
+ * @property string|null $source_photo_id
  */
 class Photo extends AuditSyncableModel
 {

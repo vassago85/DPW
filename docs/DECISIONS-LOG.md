@@ -132,6 +132,20 @@ Built the DPW data model, the append-only change log and the domain write path o
 - **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
 - **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.
 
+### 21 Dec 2026 — W4b to W4d: copy last year, setup tree, Excel import
+
+- After creating an audit, staff land on the section setup page (`/app/audits/{audit}/setup/{section}`), matching `web-14-Web-Setup`. The Audit setup list stays the sidebar entry; opening a row goes to the first section.
+- **Copy structure from last year** copies areas, sub areas, items, lines, photos and marks from the previous audit section with the same template. Numbers stay as last year. Areas get `origin = carried` and `source_area_id`. Items get `carry_status = carried_unchecked`, `source_item_id` and the same `structure_key`. Photo files are copied to a new storage key because `photos.storage_key` is unique.
+- Drag to reorder updates fractional positions and renumbers siblings in that parent only. Other areas keep their numbers.
+- Postgres `ORDER BY position` follows the database collation, which is not ASCII. Sibling order and the next fractional key are therefore chosen in PHP with `strcmp`, matching DOMAIN 5.4 and the shared fractional-index fixture.
+- The team table assigns a person, a role on this audit, and either all areas or a list of area numbers.
+- Last year's report imports from `docs/import-template.xlsx` plus an optional photos zip. The job is queued. The setup page shows imported and rejected rows with reasons. PhpSpreadsheet 5.13 reads and writes the template.
+- Livewire updates post to `/livewire-<hash>/update`, outside the Filament panel route stack. `SetTenantContextFromUser` now also runs on the web middleware group, and the panel auth middleware is persistent, so adding an area from the setup page can write a change event.
+- The setup tree labels items the way the wireframe does (`02. Mills 1, 2, 5`) and items on a root area can be dragged, same as items under a sub area. If a template is still named `Section C`, the heading uses the site name so it does not read `Set up Section C, Section C`.
+- Local Laragon often has no MinIO keys. Photo bytes then fall back to the local disk when `APP_ENV=local`. Production still uses the private `s3-photos` bucket.
+- The wireframe Save button is omitted because every setup action writes immediately.
+- Turnstile, MFA and lock emails stay deferred.
+
 ### 21 Dec 2026 — Phrases list 500, units, clauses, tenants
 
 - Opening **Library → Phrases** on production returned 500. DemoSeeder had written phrase category `reference`, which is an item-line type. `PhraseCategory` only allows defect, action, recommendation, standard and risk, so Eloquent threw while casting the first seeded row. The seeder now writes `standard`, and migration `2026_12_21_120000_fix_phrase_reference_category` rewrites any existing `reference` rows so the live demo data loads after deploy.

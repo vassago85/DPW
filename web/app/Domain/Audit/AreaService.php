@@ -34,21 +34,23 @@ final class AreaService
         ChangeEventSource $source = ChangeEventSource::Web,
         ?string $userId = null,
         ?string $deviceId = null,
+        ?int $number = null,
+        ?string $sourceAreaId = null,
+        ?string $position = null,
     ): Area {
-        return DB::transaction(function () use ($section, $name, $parentId, $origin, $source, $userId, $deviceId) {
-            $numbering = Numbering::forArea($section->id, $parentId);
-
-            return $numbering->nextFree(function (int $number) use ($section, $name, $parentId, $origin, $source, $userId, $deviceId) {
+        return DB::transaction(function () use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $number, $sourceAreaId, $position) {
+            $write = function (int $assigned) use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $sourceAreaId, $position) {
                 $siblingPosition = $this->lastPositionFor($section->id, $parentId);
 
                 $area = new Area;
                 $area->tenant_id = $section->tenant_id;
                 $area->audit_section_id = $section->id;
                 $area->parent_id = $parentId;
-                $area->number = $number;
+                $area->number = $assigned;
                 $area->name = $name;
-                $area->position = FractionalIndex::between($siblingPosition, null);
+                $area->position = $position ?? FractionalIndex::between($siblingPosition, null);
                 $area->origin = $origin;
+                $area->source_area_id = $sourceAreaId;
                 $area->save();
 
                 $this->changes->record(
@@ -62,6 +64,7 @@ final class AreaService
                         'parent_id' => $area->parent_id,
                         'position' => $area->position,
                         'origin' => $area->origin->value,
+                        'source_area_id' => $area->source_area_id,
                     ],
                     source: $source,
                     userId: $userId,
@@ -69,7 +72,31 @@ final class AreaService
                 );
 
                 return $area->refresh();
-            });
+            };
+
+            if ($number !== null) {
+                $takenQuery = Area::query()
+                    ->withoutGlobalScopes()
+                    ->where('audit_section_id', $section->id)
+                    ->where('number', $number)
+                    ->whereNull('deleted_at');
+
+                if ($parentId === null) {
+                    $takenQuery->whereNull('parent_id');
+                } else {
+                    $takenQuery->where('parent_id', $parentId);
+                }
+
+                $taken = $takenQuery->exists();
+
+                if ($taken) {
+                    throw new \RuntimeException("Area number {$number} is already used in this parent.");
+                }
+
+                return $write($number);
+            }
+
+            return Numbering::forArea($section->id, $parentId)->nextFree($write);
         });
     }
 
@@ -110,7 +137,6 @@ final class AreaService
             $q->where('parent_id', $parentId);
         }
 
-        return $q->orderByDesc('position')
-            ->value('position');
+        return FractionalIndex::max($q->pluck('position'));
     }
 }

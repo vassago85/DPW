@@ -8,6 +8,12 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
  * A mill / line / unit within a section template. 15 by default.
+ *
+ * @property string $id
+ * @property string $section_template_id
+ * @property int $number
+ * @property string $label
+ * @property string $position
  */
 class Unit extends TenantModel
 {

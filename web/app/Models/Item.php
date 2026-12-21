@@ -50,6 +50,7 @@ class Item extends AuditSyncableModel
         return $this->belongsTo(Area::class);
     }
 
+    /** @return BelongsTo<Rating, $this> */
     public function rating(): BelongsTo
     {
         return $this->belongsTo(Rating::class);

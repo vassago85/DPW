@@ -6,12 +6,14 @@ use App\Enums\Audit\AuditStatus;
 use App\Filament\App\Resources\Audits\Pages\CreateAudit;
 use App\Filament\App\Resources\Audits\Pages\EditAudit;
 use App\Filament\App\Resources\Audits\Pages\ListAudits;
+use App\Filament\App\Resources\Audits\Pages\SetupAuditSection;
 use App\Models\Audit;
 use App\Models\Client;
 use App\Models\SectionTemplate;
 use App\Models\Site;
 use App\Models\User;
 use BackedEnum;
+use Filament\Actions\Action;
 use Filament\Actions\DeleteAction;
 use Filament\Actions\EditAction;
 use Filament\Forms\Components\Select;
@@ -102,7 +104,7 @@ class AuditResource extends Resource
                                 ->orderBy('code')
                                 ->get()
                                 ->mapWithKeys(fn (SectionTemplate $t) => [
-                                    $t->id => $t->code.' — '.$t->name,
+                                    $t->id => $t->code.': '.$t->name,
                                 ])
                                 ->all();
                         })
@@ -135,7 +137,7 @@ class AuditResource extends Resource
                                 ->orderByDesc('year')
                                 ->get()
                                 ->mapWithKeys(fn (Audit $a) => [
-                                    $a->id => $a->year.' — '.$a->name,
+                                    $a->id => $a->year.': '.$a->name,
                                 ])
                                 ->all();
                         })
@@ -156,7 +158,7 @@ class AuditResource extends Resource
                     ->searchable()
                     ->sortable()
                     ->weight('medium')
-                    ->description(fn (Audit $a) => $a->site->client->name.' — '.$a->site->name)
+                    ->description(fn (Audit $a) => $a->site->client->name.', '.$a->site->name)
                     ->icon('heroicon-o-clipboard-document-list'),
                 TextColumn::make('year')
                     ->sortable()
@@ -216,8 +218,27 @@ class AuditResource extends Resource
                         ->map(fn ($y) => (string) $y)
                         ->all()),
             ])
+            ->recordUrl(function (Audit $record): string {
+                $section = $record->sections()->orderBy('created_at')->first();
+                if ($section === null) {
+                    return static::getUrl('edit', ['record' => $record]);
+                }
+
+                return static::getUrl('setup', ['record' => $record, 'section' => $section->id]);
+            })
             ->recordActions([
-                EditAction::make(),
+                Action::make('setup')
+                    ->label('Set up')
+                    ->icon('heroicon-o-queue-list')
+                    ->url(function (Audit $record): string {
+                        $section = $record->sections()->orderBy('created_at')->first();
+                        if ($section === null) {
+                            return static::getUrl('edit', ['record' => $record]);
+                        }
+
+                        return static::getUrl('setup', ['record' => $record, 'section' => $section->id]);
+                    }),
+                EditAction::make()->label('Details'),
                 DeleteAction::make(),
             ]);
     }
@@ -228,6 +249,7 @@ class AuditResource extends Resource
             'index' => ListAudits::route('/'),
             'create' => CreateAudit::route('/create'),
             'edit' => EditAudit::route('/{record}/edit'),
+            'setup' => SetupAuditSection::route('/{record}/setup/{section}'),
         ];
     }
 }
