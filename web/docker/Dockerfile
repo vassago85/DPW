@@ -68,21 +68,17 @@ RUN set -eux; \
       pdo pdo_pgsql pgsql bcmath intl zip gd exif pcntl gmp sockets; \
     pecl install redis imagick; \
     docker-php-ext-enable redis imagick; \
-    # Keep the runtime .so files the extensions link against. Purging the
-    # -dev packages with --auto-remove also removed libpq5, libpng16-16,
-    # libzip4 and libMagickWand, so the first production boot died with
-    # "could not find driver".
-    apt-mark auto '.*' > /dev/null; \
-    apt-mark manual nginx supervisor curl ca-certificates gosu unzip git tini; \
-    find "$(php -r 'echo ini_get("extension_dir");')" -name '*.so' -print0 \
-      | xargs -0 -r ldd \
-      | awk '/=>/ { print $(NF-1) }' \
-      | grep -E '^/(lib|usr/lib)' \
-      | sort -u \
-      | xargs -r dpkg-query -S 2>/dev/null \
-      | cut -d: -f1 \
-      | sort -u \
-      | xargs -r apt-get install -y --no-install-recommends; \
+    # Keep the runtime libraries the compiled extensions link against,
+    # before purging the -dev packages. The previous `ldd | dpkg-query`
+    # pipeline matched nothing on bookworm, so `apt-get purge --auto-remove`
+    # took libpq5, libxml2 and friends with it and the next `php` call
+    # died with "libxml2.so.2: cannot open shared object file".
+    apt-get install -y --no-install-recommends \
+      libpq5 libzip4 libicu72 libonig5 \
+      libpng16-16 libjpeg62-turbo libwebp7 libfreetype6 \
+      libxml2 libgmp10 \
+      libmagickwand-6.q16-6 libmagickcore-6.q16-6 \
+      libgomp1; \
     apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
       libpq-dev libzip-dev libicu-dev libonig-dev \
       libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev \
