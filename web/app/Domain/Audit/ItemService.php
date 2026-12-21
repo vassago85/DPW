@@ -17,7 +17,8 @@ use Illuminate\Support\Str;
  * Write path for items (DOMAIN §3.4). create(), rate(), setUnits() each
  * run inside one transaction with the matching change_event.
  *
- * Items have no name column — they are identified by (area, number).
+ * Items have no name column. They are identified by (area, number) and
+ * the units they apply to.
  * structure_key (DOMAIN §9.5) is a uuid assigned on creation and stays
  * constant when the item is carried forward into next year's audit, so
  * trends match like for like.
@@ -141,6 +142,101 @@ final class ItemService
             );
 
             return $item->refresh();
+        });
+    }
+
+    /**
+     * @param  array<int, string>  $unitIds
+     */
+    public function setUnits(
+        Item $item,
+        array $unitIds,
+        ChangeEventSource $source = ChangeEventSource::Web,
+        ?string $userId = null,
+        ?string $deviceId = null,
+    ): Item {
+        return DB::transaction(function () use ($item, $unitIds, $source, $userId, $deviceId) {
+            $old = array_values($item->unit_ids ?? []);
+            $next = array_values(array_unique($unitIds));
+            sort($old);
+            $sortedNext = $next;
+            sort($sortedNext);
+
+            if ($old === $sortedNext) {
+                return $item;
+            }
+
+            $item->unit_ids = $next;
+            $item->save();
+
+            $this->changes->record(
+                auditSectionId: $item->audit_section_id,
+                action: ChangeEventAction::Update,
+                entityType: 'item',
+                entityId: $item->id,
+                oldValue: ['unit_ids' => $old],
+                newValue: ['unit_ids' => $next],
+                field: 'unit_ids',
+                source: $source,
+                userId: $userId,
+                deviceId: $deviceId,
+            );
+
+            return $item->refresh();
+        });
+    }
+
+    public function moveTo(
+        Item $item,
+        Area $area,
+        ChangeEventSource $source = ChangeEventSource::Web,
+        ?string $userId = null,
+        ?string $deviceId = null,
+    ): Item {
+        return DB::transaction(function () use ($item, $area, $source, $userId, $deviceId) {
+            if ($item->audit_section_id !== $area->audit_section_id) {
+                throw new \RuntimeException('An item can only move inside its own audit section.');
+            }
+
+            if ($item->area_id === $area->id) {
+                return $item;
+            }
+
+            $oldAreaId = $item->area_id;
+            $oldNumber = $item->number;
+            $taken = Item::query()
+                ->withoutGlobalScopes()
+                ->where('area_id', $area->id)
+                ->where('number', $item->number)
+                ->whereNull('deleted_at')
+                ->exists();
+
+            $write = function (int $number) use ($item, $area, $oldAreaId, $oldNumber, $source, $userId, $deviceId) {
+                $item->area_id = $area->id;
+                $item->number = $number;
+                $item->save();
+
+                $this->changes->record(
+                    auditSectionId: $item->audit_section_id,
+                    action: ChangeEventAction::Update,
+                    entityType: 'item',
+                    entityId: $item->id,
+                    oldValue: ['area_id' => $oldAreaId, 'number' => $oldNumber],
+                    newValue: ['area_id' => $item->area_id, 'number' => $item->number],
+                    field: 'area_id',
+                    source: $source,
+                    userId: $userId,
+                    deviceId: $deviceId,
+                );
+
+                return $item->refresh();
+            };
+
+            if ($taken) {
+                return Numbering::forItem($area->id)->nextFree($write);
+            }
+
+            return $write($oldNumber);
         });
     }
 }

@@ -74,6 +74,10 @@ class SetupAuditSection extends Page
             ->where('audit_id', $audit->id)
             ->whereKey($section)
             ->firstOrFail();
+
+        if ($this->canEditSetup()) {
+            app(ReorderStructureService::class)->repairParkedNumbers($this->auditSection, auth()->id());
+        }
     }
 
     public static function canAccess(array $parameters = []): bool
@@ -135,24 +139,23 @@ class SetupAuditSection extends Page
             ->get()
             ->keyBy('id');
 
-        $areas = Area::query()
-            ->where('audit_section_id', $section->id)
-            ->whereNull('parent_id')
-            ->get()
-            ->sortBy(fn (Area $area) => $area->position, SORT_STRING)
-            ->values();
+        $areas = $this->byPositionThenNumber(
+            Area::query()
+                ->where('audit_section_id', $section->id)
+                ->whereNull('parent_id')
+                ->get()
+        );
 
         return $areas->map(function (Area $area) use ($units, $template) {
-            $subs = Area::query()
-                ->where('parent_id', $area->id)
-                ->get()
-                ->sortBy(fn (Area $sub) => $sub->position, SORT_STRING)
-                ->values()
+            $subs = $this->byPositionThenNumber(
+                Area::query()->where('parent_id', $area->id)->get()
+            )
                 ->map(fn (Area $sub) => $this->areaNode($sub, $units, $template))
                 ->all();
 
             $node = $this->areaNode($area, $units, $template);
             $node['children'] = $subs;
+            $node['item_count'] = $node['item_count'] + array_sum(array_column($subs, 'item_count'));
 
             return $node;
         })->all();
@@ -164,12 +167,9 @@ class SetupAuditSection extends Page
      */
     private function areaNode(Area $area, Collection $units, ?SectionTemplate $template): array
     {
-        $itemRows = Item::query()
-            ->where('area_id', $area->id)
-            ->with('rating')
-            ->get()
-            ->sortBy(fn (Item $item) => $item->position, SORT_STRING)
-            ->values();
+        $itemRows = $this->byPositionThenNumber(
+            Item::query()->where('area_id', $area->id)->with('rating')->get()
+        );
 
         $items = [];
         foreach ($itemRows as $item) {
@@ -178,8 +178,10 @@ class SetupAuditSection extends Page
             $items[] = [
                 'id' => $item->id,
                 'number' => $number,
-                'label' => $unitLabel === '' ? $number : $number.'. '.$unitLabel,
+                'label' => $unitLabel === '' ? '' : $unitLabel,
+                'unit_ids' => $item->unit_ids ?? [],
                 'rating' => $item->rating?->code,
+                'rating_colour' => $item->rating?->colour,
             ];
         }
 
@@ -216,6 +218,24 @@ class SetupAuditSection extends Page
         }
 
         return $rows;
+    }
+
+    /**
+     * @return array<int, array{id: string, number: int, label: string}>
+     */
+    public function units(): array
+    {
+        return Unit::query()
+            ->where('section_template_id', $this->section()->section_template_id)
+            ->get()
+            ->sortBy(fn (Unit $unit) => $unit->number)
+            ->values()
+            ->map(fn (Unit $unit) => [
+                'id' => $unit->id,
+                'number' => $unit->number,
+                'label' => $unit->label,
+            ])
+            ->all();
     }
 
     /**
@@ -267,10 +287,36 @@ class SetupAuditSection extends Page
                 fn (string $id) => $id !== $areaId
             ));
 
+            if ($this->subAreaParentId === $areaId) {
+                $this->subAreaParentId = null;
+                $this->newSubAreaName = '';
+            }
+
             return;
         }
 
         $this->openAreaIds[] = $areaId;
+    }
+
+    public function startSubArea(string $areaId): void
+    {
+        $this->guardEdit();
+        $this->subAreaParentId = $areaId;
+        $this->newSubAreaName = '';
+        $this->openArea($areaId);
+    }
+
+    public function cancelSubArea(): void
+    {
+        $this->subAreaParentId = null;
+        $this->newSubAreaName = '';
+    }
+
+    private function openArea(string $areaId): void
+    {
+        if (! in_array($areaId, $this->openAreaIds, true)) {
+            $this->openAreaIds[] = $areaId;
+        }
     }
 
     public function addArea(?string $name = null): void
@@ -303,15 +349,43 @@ class SetupAuditSection extends Page
             return;
         }
 
-        app(AreaService::class)->create(
+        $sub = app(AreaService::class)->create(
             section: $this->section(),
             name: $name,
             parentId: $parentId,
             origin: AreaOrigin::AddedWeb,
             userId: auth()->id(),
         );
+        $this->openArea($parentId);
+        $this->openArea($sub->id);
         $this->newSubAreaName = '';
         $this->subAreaParentId = null;
+    }
+
+    public function renameArea(string $areaId, string $name): void
+    {
+        $this->guardEdit();
+        $name = trim($name);
+        $area = Area::query()
+            ->where('audit_section_id', $this->section()->id)
+            ->whereKey($areaId)
+            ->first();
+
+        if ($area === null) {
+            return;
+        }
+
+        if ($name === '') {
+            Notification::make()->title('Enter a name.')->danger()->send();
+
+            return;
+        }
+
+        if ($area->name === $name) {
+            return;
+        }
+
+        app(AreaService::class)->rename($area, $name, userId: auth()->id());
     }
 
     public function addItem(?string $areaId = null): void
@@ -320,13 +394,52 @@ class SetupAuditSection extends Page
         $areaId ??= $this->newItemAreaId;
         $area = Area::query()->where('audit_section_id', $this->section()->id)->whereKey($areaId)->first();
         if ($area === null) {
-            Notification::make()->title('Pick an area or sub area first.')->danger()->send();
+            Notification::make()->title('Pick a sub area first.')->danger()->send();
+
+            return;
+        }
+
+        if ($area->parent_id === null) {
+            Notification::make()->title('Add items under a sub area.')->danger()->send();
 
             return;
         }
 
         app(ItemService::class)->create(area: $area, userId: auth()->id());
+        $this->openArea($area->id);
+        $this->openArea($area->parent_id);
         $this->newItemAreaId = null;
+    }
+
+    public function toggleItemUnit(string $itemId, string $unitId): void
+    {
+        $this->guardEdit();
+        $item = Item::query()
+            ->where('audit_section_id', $this->section()->id)
+            ->whereKey($itemId)
+            ->first();
+        $unit = Unit::query()
+            ->where('section_template_id', $this->section()->section_template_id)
+            ->whereKey($unitId)
+            ->first();
+
+        if ($item === null || $unit === null) {
+            return;
+        }
+
+        $unitIds = $item->unit_ids ?? [];
+        if (in_array($unitId, $unitIds, true)) {
+            $unitIds = array_values(array_filter($unitIds, fn (string $id) => $id !== $unitId));
+        } else {
+            $unitIds[] = $unitId;
+        }
+
+        $order = Unit::query()
+            ->where('section_template_id', $this->section()->section_template_id)
+            ->pluck('number', 'id');
+        usort($unitIds, fn (string $a, string $b) => ($order[$a] ?? 0) <=> ($order[$b] ?? 0));
+
+        app(ItemService::class)->setUnits($item, $unitIds, userId: auth()->id());
     }
 
     /**
@@ -335,12 +448,16 @@ class SetupAuditSection extends Page
     public function reorderAreas(?string $parentId, array $orderedIds): void
     {
         $this->guardEdit();
-        app(ReorderStructureService::class)->reorderAreas(
-            section: $this->section(),
-            parentId: $parentId,
-            orderedIds: $orderedIds,
-            userId: auth()->id(),
-        );
+        try {
+            app(ReorderStructureService::class)->reorderAreas(
+                section: $this->section(),
+                parentId: $parentId,
+                orderedIds: $orderedIds,
+                userId: auth()->id(),
+            );
+        } catch (\Throwable) {
+            Notification::make()->title('Could not reorder those rows. Refresh and try again.')->danger()->send();
+        }
     }
 
     /**
@@ -350,11 +467,15 @@ class SetupAuditSection extends Page
     {
         $this->guardEdit();
         $area = Area::query()->whereKey($areaId)->firstOrFail();
-        app(ReorderStructureService::class)->reorderItems(
-            area: $area,
-            orderedIds: $orderedIds,
-            userId: auth()->id(),
-        );
+        try {
+            app(ReorderStructureService::class)->reorderItems(
+                area: $area,
+                orderedIds: $orderedIds,
+                userId: auth()->id(),
+            );
+        } catch (\Throwable) {
+            Notification::make()->title('Could not reorder those rows. Refresh and try again.')->danger()->send();
+        }
     }
 
     public function copyLastYear(): void
@@ -458,6 +579,27 @@ class SetupAuditSection extends Page
         }
 
         return $file->storeAs('imports/'.$this->section()->id, uniqid('import-', true).'.'.$extension, 'local');
+    }
+
+    /**
+     * Position is the order. When two siblings share a position (an old
+     * seed wrote the same key), number keeps the row from jumping after
+     * a rename.
+     *
+     * @template T of Area|Item
+     *
+     * @param  Collection<int, T>  $rows
+     * @return Collection<int, T>
+     */
+    private function byPositionThenNumber(Collection $rows): Collection
+    {
+        return $rows
+            ->sort(function (Area|Item $a, Area|Item $b): int {
+                $byPosition = strcmp($a->position, $b->position);
+
+                return $byPosition !== 0 ? $byPosition : ($a->number <=> $b->number);
+            })
+            ->values();
     }
 
     private function section(): AuditSection

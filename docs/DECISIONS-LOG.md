@@ -146,6 +146,20 @@ Built the DPW data model, the append-only change log and the domain write path o
 - The wireframe Save button is omitted because every setup action writes immediately.
 - Turnstile, MFA and lock emails stay deferred.
 
+### 21 Dec 2026 — setup tree expands in place
+
+- Clicking an area or sub area row expands it. Sub areas sit under that area, and items sit under the sub area. The sub area name form opens under the area that was clicked, not at the bottom of the tree.
+
+### 21 Dec 2026 — setup tree reorder, rename and units
+
+- Drag to reorder parked sibling numbers at 10000 so the unique (parent, number) key could not collide mid-write. Eloquent then skipped a final number that matched the in-memory value from before the park, so some rows stayed on 10000 and the next drag failed with Filament’s “Error while loading page”. The reorder service now reloads each row after the park, writes 1..n, and opening setup repairs any leftover 10000 numbers. Migration `2026_12_21_140000_repair_parked_reorder_numbers` does the same on deploy.
+- Area and sub area names can be edited in the tree while typing. Items still have no name column (DOMAIN 3.1). On setup they are labelled by number and units, and mills can be picked on the item row.
+- The demo seeder left several areas on the same fractional position. The setup tree now sorts by position, then number, so a rename cannot shuffle the list. Local demo area positions were rewritten to unique keys.
+
+### 21 Dec 2026 — setup items sit under sub areas
+
+- On the setup tree, **+ Item** is only on a sub area, matching `web-14-Web-Setup`. Expanding an area shows its sub areas. Items appear when the sub area is opened. DOMAIN still allows an item directly on an area, so any such item already in the data still shows under that area. The demo seeder now puts each area’s items under a sub area of the same name.
+
 ### 21 Dec 2026 — local staff avatars
 
 - Filament’s default avatar loads initials from `ui-avatars.com`. DPW’s CSP blocks that host, so the top-right avatar rendered as a broken image. The staff panel now uses `InitialsAvatarProvider`, which draws the initials as an inline SVG. Names stay on this server.

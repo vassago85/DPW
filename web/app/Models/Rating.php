@@ -12,6 +12,7 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
  * @property string $id
  * @property string $code
  * @property string $label
+ * @property string|null $colour
  */
 class Rating extends TenantModel
 {

@@ -23,7 +23,8 @@ it('seed produces 13 areas and about 60 items', function () {
     expect(DB::table('phrases')->count())->toBe(40);
     expect(DB::table('audits')->count())->toBe(1);
     expect(DB::table('audit_sections')->count())->toBe(1);
-    expect(DB::table('areas')->count())->toBe(13);
+    expect(DB::table('areas')->whereNull('parent_id')->count())->toBe(13);
+    expect(DB::table('areas')->whereNotNull('parent_id')->count())->toBe(13);
     expect(DB::table('items')->count())->toBeGreaterThanOrEqual(55)->toBeLessThanOrEqual(70);
 });
 

@@ -22,7 +22,7 @@ use Illuminate\Support\Str;
  * DemoSeeder for local development and the Pest acceptance suite.
  *
  * Builds Blue Consult's starter data: one tenant, one admin, one site,
- * Section C, 15 units, 13 areas, ~60 items, ~40 phrases, the full
+ * Section C, 15 units, 13 areas with a sub area each, ~60 items, ~40 phrases, the full
  * AAA / A / B / OK rating set.
  *
  * Writes directly through the Syncable models (so `version` lands) and
@@ -175,8 +175,9 @@ class DemoSeeder extends Seeder
 
             foreach ($areaNames as $i => $areaName) {
                 $area = $areaService->create(section: $section, name: $areaName);
+                $sub = $areaService->create(section: $section, name: $areaName, parentId: $area->id);
                 for ($k = 0; $k < $itemsPerArea[$i]; $k++) {
-                    $item = $itemService->create(area: $area);
+                    $item = $itemService->create(area: $sub);
 
                     // Randomly rate ~40% of items
                     $pick = $k % 5;

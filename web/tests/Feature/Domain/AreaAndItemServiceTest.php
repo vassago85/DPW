@@ -114,6 +114,29 @@ it('creates an area, creates an item under it, and rates the item — one change
     expect($events[2]->prev_hash)->toBe($events[1]->hash);
 });
 
+it('setUnits writes a change event with the old and new unit ids', function () {
+    ['section_id' => $sectionId] = seedAuditSection();
+    $tenant = Tenant::query()->withoutGlobalScopes()->first();
+    app(TenantContext::class)->set($tenant);
+
+    $section = AuditSection::query()->findOrFail($sectionId);
+    $area = app(AreaService::class)->create(section: $section, name: 'Area A');
+    $item = app(ItemService::class)->create(area: $area);
+    $unitId = (string) Str::uuid();
+
+    $updated = app(ItemService::class)->setUnits($item, [$unitId]);
+
+    expect($updated->unit_ids)->toBe([$unitId]);
+
+    $event = DB::table('change_events')
+        ->where('audit_section_id', $sectionId)
+        ->where('field', 'unit_ids')
+        ->first();
+
+    expect($event)->not->toBeNull()
+        ->and($event->entity_type)->toBe('item');
+});
+
 it('refuses a sub-area under a sub-area at the DB trigger', function () {
     ['section_id' => $sectionId] = seedAuditSection();
     $tenant = Tenant::query()->withoutGlobalScopes()->first();
