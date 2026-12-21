@@ -25,7 +25,8 @@ test('each navigation item in the staff panel loads for an authenticated user', 
         ->assertSee($label);
 })->with([
     'dashboard' => ['/app', 'Dashboard'],
-    'audit setup' => ['/app/audit-setup', 'Audit setup'],
+    'audit setup' => ['/app/audits', 'Audit setup'],
+    'profile' => ['/app/profile', 'Profile'],
     'review queue' => ['/app/review-queue', 'Review queue'],
     'publish' => ['/app/publish', 'Publish'],
     'report preview' => ['/app/report-preview', 'Report preview'],

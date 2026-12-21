@@ -17,7 +17,7 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
  * @property string $audit_id
  * @property string $user_id
  * @property AuditMemberRole $role
- * @property array<int, string> $area_ids
+ * @property array<int, string>|null $area_ids
  */
 class AuditMember extends TenantModel
 {

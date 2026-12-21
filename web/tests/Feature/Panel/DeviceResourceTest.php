@@ -1,9 +1,12 @@
 <?php
 
+use App\Filament\App\Resources\Devices\Pages\ListDevices;
 use App\Models\Device;
 use App\Models\Tenant;
 use App\Models\User;
+use App\Support\Tenancy\TenantContext;
 use Illuminate\Support\Str;
+use Livewire\Livewire;
 use Tests\Concerns\RefreshDpwDatabase;
 
 uses(RefreshDpwDatabase::class)->group('panel');
@@ -44,7 +47,7 @@ test('revoke action marks the device revoked and deletes its sanctum token', fun
 
     $this->actingAs($admin);
 
-    \Livewire\Livewire::test(\App\Filament\App\Resources\Devices\Pages\ListDevices::class)
+    Livewire::test(ListDevices::class)
         ->callTableAction('revoke', $device);
 
     $device->refresh();
@@ -69,7 +72,7 @@ test('revoke and wipe flags wipe_confirmed_at and clears tokens', function () {
 
     $this->actingAs($admin);
 
-    \Livewire\Livewire::test(\App\Filament\App\Resources\Devices\Pages\ListDevices::class)
+    Livewire::test(ListDevices::class)
         ->callTableAction('revoke_and_wipe', $device);
 
     $device->refresh();
@@ -102,9 +105,9 @@ test('a tenant admin only sees devices from their own tenant', function () {
     // context explicitly — that is what SetTenantContextFromUser does on
     // a real request.
     $this->actingAs($admin);
-    app(\App\Support\Tenancy\TenantContext::class)->set($admin->tenant);
+    app(TenantContext::class)->set($admin->tenant);
 
-    \Livewire\Livewire::test(\App\Filament\App\Resources\Devices\Pages\ListDevices::class)
+    Livewire::test(ListDevices::class)
         ->assertCanSeeTableRecords(
             Device::query()->withoutGlobalScopes()->where('tenant_id', $admin->tenant_id)->get()
         )

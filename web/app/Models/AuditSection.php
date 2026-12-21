@@ -8,6 +8,16 @@ use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
 
+/**
+ * @property string $id
+ * @property string $tenant_id
+ * @property string $audit_id
+ * @property string $section_template_id
+ * @property string|null $lead_user_id
+ * @property AuditSectionStatus $status
+ * @property int $current_revision
+ * @property string|null $source_section_id
+ */
 class AuditSection extends TenantModel
 {
     use HasFactory;

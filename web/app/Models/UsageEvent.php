@@ -4,7 +4,6 @@ namespace App\Models;
 
 use App\Enums\Usage\UsageEventKind;
 use App\Support\Tenancy\BelongsToTenant;
-use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 
@@ -16,11 +15,12 @@ class UsageEvent extends Model
 {
     use BelongsToTenant;
     use HasFactory;
-    use HasUuids;
 
     protected $guarded = [];
 
     public $timestamps = true;
+
+    public const CREATED_AT = 'at';
 
     public const UPDATED_AT = null;
 
@@ -28,8 +28,7 @@ class UsageEvent extends Model
     {
         return [
             'kind' => UsageEventKind::class,
-            'occurred_at' => 'datetime',
-            'meta' => 'array',
+            'at' => 'datetime',
         ];
     }
 }

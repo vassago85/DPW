@@ -14,6 +14,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Foundation\Auth\User as Authenticatable;
 use Illuminate\Notifications\Notifiable;
+use Illuminate\Support\Carbon;
 use Laravel\Sanctum\HasApiTokens;
 
 /**
@@ -29,6 +30,9 @@ use Laravel\Sanctum\HasApiTokens;
  * @property bool $is_platform_admin
  * @property TenantRole|null $tenant_role
  * @property int $failed_logins
+ * @property Carbon|null $locked_until
+ * @property string|null $mfa_app_authentication_secret
+ * @property-read Tenant|null $tenant
  */
 class User extends Authenticatable implements FilamentUser
 {

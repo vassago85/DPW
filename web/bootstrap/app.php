@@ -1,5 +1,6 @@
 <?php
 
+use App\Http\Middleware\SecurityHeaders;
 use Illuminate\Console\Scheduling\Schedule;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -19,8 +20,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // asset() emit https URLs, Livewire's /livewire-<hash>/update
         // endpoint matches the browser's scheme, and session cookies
         // are issued with the Secure flag.
-        $middleware->trustProxies(at: '*', headers:
-            Request::HEADER_X_FORWARDED_FOR |
+        $middleware->trustProxies(at: '*', headers: Request::HEADER_X_FORWARDED_FOR |
             Request::HEADER_X_FORWARDED_HOST |
             Request::HEADER_X_FORWARDED_PORT |
             Request::HEADER_X_FORWARDED_PROTO |
@@ -31,7 +31,7 @@ return Application::configure(basePath: dirname(__DIR__))
         // sets a subset at the container edge; keeping them here means
         // the browser gets them regardless of how the response is routed
         // (including through NPM, which can rewrite edge headers).
-        $middleware->append(\App\Http\Middleware\SecurityHeaders::class);
+        $middleware->append(SecurityHeaders::class);
     })
     ->withSchedule(function (Schedule $schedule): void {
         // Re-hash every change_events chain each night at 02:15 SAST.

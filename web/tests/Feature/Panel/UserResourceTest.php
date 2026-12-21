@@ -1,7 +1,9 @@
 <?php
 
+use App\Filament\App\Resources\Users\Pages\ListUsers;
 use App\Models\User;
 use Illuminate\Support\Carbon;
+use Livewire\Livewire;
 use Tests\Concerns\RefreshDpwDatabase;
 
 uses(RefreshDpwDatabase::class)->group('panel');
@@ -30,7 +32,7 @@ test('a tenant admin only sees users in their own tenant', function () {
 
     $this->actingAs($admin);
 
-    $table = \Livewire\Livewire::test(\App\Filament\App\Resources\Users\Pages\ListUsers::class)
+    $table = Livewire::test(ListUsers::class)
         ->assertCanSeeTableRecords(
             User::query()->where('tenant_id', $admin->tenant_id)->get()
         )
@@ -51,7 +53,7 @@ test('the unlock action clears a locked account', function () {
 
     $this->actingAs($admin);
 
-    \Livewire\Livewire::test(\App\Filament\App\Resources\Users\Pages\ListUsers::class)
+    Livewire::test(ListUsers::class)
         ->callTableAction('unlock', $locked);
 
     $locked->refresh();

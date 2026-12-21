@@ -41,6 +41,8 @@ class AppPanelProvider extends PanelProvider
             ->id('app')
             ->path('app')
             ->login(Login::class)
+            ->profile(isSimple: false)
+            ->passwordReset()
             ->colors([
                 // Navy #0B2545 — DPW primary. Filament expects an array of
                 // shades (50–950); the colour builder in Filament 5 derives
