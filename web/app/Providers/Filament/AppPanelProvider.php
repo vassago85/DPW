@@ -3,11 +3,13 @@
 namespace App\Providers\Filament;
 
 use App\Filament\App\Auth\Login;
+use App\Filament\App\Pages\Dashboard;
+use App\Http\Middleware\SetTenantContextFromUser;
 use Filament\Http\Middleware\Authenticate;
 use Filament\Http\Middleware\AuthenticateSession;
 use Filament\Http\Middleware\DisableBladeIconComponents;
 use Filament\Http\Middleware\DispatchServingFilamentEvent;
-use Filament\Pages\Dashboard;
+use Filament\Navigation\NavigationGroup;
 use Filament\Panel;
 use Filament\PanelProvider;
 use Filament\Support\Colors\Color;
@@ -64,6 +66,13 @@ class AppPanelProvider extends PanelProvider
             ->pages([
                 Dashboard::class,
             ])
+            ->navigationGroups([
+                // Filament forbids a group icon when its items already
+                // carry icons; the per-resource icons are kept because
+                // they help staff scan the list.
+                NavigationGroup::make('Users and devices')->collapsible(),
+                NavigationGroup::make('Library')->collapsible(),
+            ])
             ->discoverWidgets(in: app_path('Filament/App/Widgets'), for: 'App\\Filament\\App\\Widgets')
             ->widgets([])
             ->middleware([
@@ -79,6 +88,7 @@ class AppPanelProvider extends PanelProvider
             ])
             ->authMiddleware([
                 Authenticate::class,
+                SetTenantContextFromUser::class,
             ]);
     }
 }

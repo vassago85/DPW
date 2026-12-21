@@ -17,7 +17,7 @@ test('an unauthenticated visit to /app redirects to the panel login', function (
 });
 
 test('each navigation item in the staff panel loads for an authenticated user', function (string $path, string $label) {
-    $user = User::factory()->create();
+    $user = User::factory()->tenantAdmin()->create();
 
     $this->actingAs($user)
         ->get($path)
@@ -31,5 +31,6 @@ test('each navigation item in the staff panel loads for an authenticated user', 
     'report preview' => ['/app/report-preview', 'Report preview'],
     'close-out' => ['/app/closeout', 'Close-out'],
     'library' => ['/app/library', 'Library'],
-    'users and devices' => ['/app/users-and-devices', 'Users and devices'],
+    'users' => ['/app/users', 'Users'],
+    'devices' => ['/app/devices', 'Devices'],
 ]);
