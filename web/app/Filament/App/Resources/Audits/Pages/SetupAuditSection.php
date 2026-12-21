@@ -178,6 +178,7 @@ class SetupAuditSection extends Page
             $items[] = [
                 'id' => $item->id,
                 'number' => $number,
+                'name' => (string) ($item->name ?? ''),
                 'label' => $unitLabel === '' ? '' : $unitLabel,
                 'unit_ids' => $item->unit_ids ?? [],
                 'rating' => $item->rating?->code,
@@ -388,6 +389,25 @@ class SetupAuditSection extends Page
         app(AreaService::class)->rename($area, $name, userId: auth()->id());
     }
 
+    public function removeArea(string $areaId): void
+    {
+        $this->guardEdit();
+        $area = Area::query()
+            ->where('audit_section_id', $this->section()->id)
+            ->whereKey($areaId)
+            ->first();
+
+        if ($area === null) {
+            return;
+        }
+
+        app(AreaService::class)->remove($area, userId: auth()->id());
+        $this->openAreaIds = array_values(array_filter(
+            $this->openAreaIds,
+            fn (string $id) => $id !== $areaId,
+        ));
+    }
+
     public function addItem(?string $areaId = null): void
     {
         $this->guardEdit();
@@ -409,6 +429,36 @@ class SetupAuditSection extends Page
         $this->openArea($area->id);
         $this->openArea($area->parent_id);
         $this->newItemAreaId = null;
+    }
+
+    public function renameItem(string $itemId, string $name): void
+    {
+        $this->guardEdit();
+        $item = Item::query()
+            ->where('audit_section_id', $this->section()->id)
+            ->whereKey($itemId)
+            ->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        app(ItemService::class)->rename($item, $name, userId: auth()->id());
+    }
+
+    public function removeItem(string $itemId): void
+    {
+        $this->guardEdit();
+        $item = Item::query()
+            ->where('audit_section_id', $this->section()->id)
+            ->whereKey($itemId)
+            ->first();
+
+        if ($item === null) {
+            return;
+        }
+
+        app(ItemService::class)->remove($item, userId: auth()->id());
     }
 
     public function toggleItemUnit(string $itemId, string $unitId): void

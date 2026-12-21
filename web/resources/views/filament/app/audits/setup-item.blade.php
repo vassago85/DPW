@@ -9,9 +9,14 @@
         <span class="dpw-handle" draggable="true" title="Drag to reorder" @dragstart.stop="start($event, '{{ $item['id'] }}')">⋮⋮</span>
     @endif
     <span class="dpw-num">{{ $item['number'] }}</span>
-    <span class="dpw-grow">
+    <span class="dpw-grow" @click.stop>
+        @if ($canEdit)
+            <input class="dpw-name" type="text" value="{{ $item['name'] }}" placeholder="Name this item" aria-label="Item name" wire:key="item-name-{{ $item['id'] }}" x-on:input.debounce.400ms="$wire.renameItem('{{ $item['id'] }}', $event.target.value)">
+        @elseif ($item['name'] !== '')
+            {{ $item['name'] }}
+        @endif
         @if ($item['label'] !== '')
-            {{ $item['label'] }}
+            <span class="dpw-muted">{{ $item['label'] }}</span>
         @endif
     </span>
     @if ($canEdit && count($units) > 0)
@@ -31,5 +36,12 @@
     @endif
     @if ($item['rating'])
         <span class="dpw-badge dpw-rating" style="background: {{ $item['rating_colour'] ?: '#0B2545' }}">{{ $item['rating'] }}</span>
+    @endif
+    @if ($canEdit)
+        <span @click.stop>
+            <x-filament::button size="xs" color="gray" wire:click="removeItem('{{ $item['id'] }}')" wire:confirm="Remove this item?">
+                Remove
+            </x-filament::button>
+        </span>
     @endif
 </div>

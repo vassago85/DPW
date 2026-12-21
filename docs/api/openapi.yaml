@@ -537,6 +537,7 @@ components:
             audit_section_id: { type: string, format: uuid }
             area_id: { type: string, format: uuid }
             number: { type: integer }
+            name: { type: [string, 'null'], maxLength: 190 }
             rating_id: { type: [string, 'null'], format: uuid }
             unit_ids:
               type: array

@@ -221,3 +221,8 @@ Built the DPW data model, the append-only change log and the domain write path o
 
 - After compiling `pdo_pgsql`, `gd`, `zip` and `imagick`, the Dockerfile purged the `-dev` packages with `--auto-remove`. That also removed `libpq5`, `libpng16-16`, `libzip4` and `libMagickWand`. `dpw-app` then crash-looped with `could not find driver` and the public site returned 502. The image now reinstalls the runtime libraries the compiled extensions link against, then purges only the `-dev` packages, and fails the build if any required extension does not load.
 - First attempt used an `ldd | dpkg-query` pipeline to derive the runtime list. On bookworm `dpkg-query` matched nothing (zero packages installed, zero held back) and the next `php` invocation died with `libxml2.so.2: cannot open shared object file`. Replaced with an explicit list: `libpq5`, `libzip4`, `libicu72`, `libonig5`, `libpng16-16`, `libjpeg62-turbo`, `libwebp7`, `libfreetype6`, `libxml2`, `libgmp10`, `libmagickwand-6.q16-6`, `libmagickcore-6.q16-6`, `libgomp1`. Add to this list whenever a new PHP extension is compiled into the image.
+
+### 21 Dec 2026 — item names and remove on setup
+
+- Items now have an optional short name so setup can label a finding as it is added. The printed report still uses the numbered lines. DOMAIN 3.2 and the API item schema include `name`.
+- Setup can remove an item, a sub area or an area. The row is soft deleted. Removing a sub area or area also removes the items under it. Remaining siblings are renumbered.

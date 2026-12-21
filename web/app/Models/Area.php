@@ -64,4 +64,10 @@ class Area extends AuditSyncableModel
     {
         return $this->hasMany(Item::class);
     }
+
+    /** @return HasMany<Photo, $this> */
+    public function photos(): HasMany
+    {
+        return $this->hasMany(Photo::class);
+    }
 }

@@ -19,7 +19,7 @@ First client: Blue Consult (structural audit consultancy). Their clients are min
 | Audit section | One section of an audit. One report (PDF and Word) per audit section |
 | Area | Top level location inside an audit section, numbered 1, 2, 3. Example "4. Level 01, reliner platform" |
 | Sub area | Exactly one level under an area, numbered within its area. In the report this is the "installation", for example "2 Level 01, column" |
-| Item | One finding. Sits under an area or a sub area, numbered 01, 02 within its parent. Has units, lines, a rating and photos |
+| Item | One finding. Sits under an area or a sub area, numbered 01, 02 within its parent. Has an optional short name, units, lines, a rating and photos |
 | Line | A numbered point inside an item: defect, risk, action, recommendation or reference. Line numbers come from their order |
 | Photo | A picture of an item (finding photo) or of an area or sub area (general arrangement, no rating) |
 | Mark | A shape drawn on a photo: arrow, pin, numbered point, line or circle. A mark can link to a line and then shows that line's number |
@@ -87,7 +87,7 @@ Every syncable record has these columns:
 | audit_sections | audit_id, section_template_id, lead_user_id, status (draft, in_review, approved, published), current_revision int default 0, source_section_id nullable (last year's) |
 | audit_members | audit_id, user_id, role (lead_auditor, auditor, reviewer, approver), area_ids json nullable (assigned areas; null = all) |
 | areas | audit_section_id, parent_id nullable (null = area, set = sub area), number int, name, asset_tag nullable, swl nullable, position, source_area_id nullable, origin (carried, added_web, added_site) |
-| items | audit_section_id, area_id (area or sub area), number int, rating_id nullable, unit_ids jsonb (array of unit uuids), status (draft, ready_for_review, reviewed, changes_requested), carry_status (new, carried_unchecked, kept, updated, closed_fixed), source_item_id nullable, comparison (computed on read: unchanged, worse, improved, resolved, new), position |
+| items | audit_section_id, area_id (area or sub area), number int, name nullable (short label used on setup and the phone; the report still prints the numbered lines), rating_id nullable, unit_ids jsonb (array of unit uuids), status (draft, ready_for_review, reviewed, changes_requested), carry_status (new, carried_unchecked, kept, updated, closed_fixed), source_item_id nullable, comparison (computed on read: unchanged, worse, improved, resolved, new), position |
 | item_lines | item_id, position (fractional string), type (defect, risk, action, recommendation, reference), text, standard_id nullable, timeframe_text nullable, timeframe_years numeric nullable, photo_ref_id nullable (for "Refer to photo: n") |
 | photos | item_id nullable, area_id nullable (exactly one of the two, except unassigned quick capture photos, see 9.2), kind (finding, general_arrangement), position, storage_key, sha256, width, height, mime, bytes, taken_at, gps_lat, gps_lng nullable, upload_status (pending, uploading, stored), source_photo_id nullable (last year) |
 | marks | photo_id, shape (arrow, pin, point, line, circle), colour (red, yellow, blue, white), outline (white, black, none), geometry jsonb (normalised 0..1 coordinates, see 5.5), stroke (thin, normal, thick), line_id nullable (linked item_line), position |

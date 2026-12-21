@@ -171,6 +171,79 @@ test('renaming an area while typing writes the new name', function () {
     expect(Area::query()->find($seeded['area']->id)?->name)->toBe('Mill house north');
 });
 
+test('renaming an item while typing writes the new name', function () {
+    $fx = $this->makeAuditSection();
+    $seeded = $this->seedSimpleStructure($fx['section']);
+
+    $this->actingAs($fx['admin']);
+
+    Livewire::test(SetupAuditSection::class, [
+        'record' => $fx['audit']->id,
+        'section' => $fx['section']->id,
+    ])
+        ->call('renameItem', $seeded['item']->id, 'North column base')
+        ->assertHasNoErrors();
+
+    expect(Item::query()->find($seeded['item']->id)?->name)->toBe('North column base');
+});
+
+test('removing an item hides it and renumbers the rest', function () {
+    $fx = $this->makeAuditSection();
+    $seeded = $this->seedSimpleStructure($fx['section']);
+    $second = app(ItemService::class)->create(area: $seeded['sub']);
+
+    $this->actingAs($fx['admin']);
+
+    Livewire::test(SetupAuditSection::class, [
+        'record' => $fx['audit']->id,
+        'section' => $fx['section']->id,
+    ])
+        ->call('removeItem', $seeded['item']->id)
+        ->assertHasNoErrors();
+
+    expect(Item::query()->find($seeded['item']->id))->toBeNull()
+        ->and(Item::query()->find($second->id)?->number)->toBe(1);
+});
+
+test('removing a sub area hides it, removes its items and renumbers the rest', function () {
+    $fx = $this->makeAuditSection();
+    $seeded = $this->seedSimpleStructure($fx['section']);
+    $second = app(AreaService::class)->create(section: $fx['section'], name: 'Drive end', parentId: $seeded['area']->id);
+
+    $this->actingAs($fx['admin']);
+
+    Livewire::test(SetupAuditSection::class, [
+        'record' => $fx['audit']->id,
+        'section' => $fx['section']->id,
+    ])
+        ->call('removeArea', $seeded['sub']->id)
+        ->assertHasNoErrors();
+
+    expect(Area::query()->find($seeded['sub']->id))->toBeNull()
+        ->and(Item::query()->find($seeded['item']->id))->toBeNull()
+        ->and(Area::query()->find($second->id)?->number)->toBe(1);
+});
+
+test('removing an area hides it and its sub areas', function () {
+    $fx = $this->makeAuditSection();
+    $seeded = $this->seedSimpleStructure($fx['section']);
+    $other = app(AreaService::class)->create(section: $fx['section'], name: 'Process plant');
+
+    $this->actingAs($fx['admin']);
+
+    Livewire::test(SetupAuditSection::class, [
+        'record' => $fx['audit']->id,
+        'section' => $fx['section']->id,
+    ])
+        ->call('removeArea', $seeded['area']->id)
+        ->assertHasNoErrors();
+
+    expect(Area::query()->find($seeded['area']->id))->toBeNull()
+        ->and(Area::query()->find($seeded['sub']->id))->toBeNull()
+        ->and(Item::query()->find($seeded['item']->id))->toBeNull()
+        ->and(Area::query()->find($other->id)?->number)->toBe(1);
+});
+
 test('picking a mill on an item labels it with that unit', function () {
     $fx = $this->makeAuditSection();
     $seeded = $this->seedSimpleStructure($fx['section']);

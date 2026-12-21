@@ -159,6 +159,11 @@
                             <span @click.stop>
                                 <x-filament::button size="xs" color="gray" wire:click="startSubArea('{{ $area['id'] }}')">+ Sub area</x-filament::button>
                             </span>
+                            <span @click.stop>
+                                <x-filament::button size="xs" color="gray" wire:click="removeArea('{{ $area['id'] }}')" wire:confirm="Remove this area? Sub areas and items under it will also be removed.">
+                                    Remove
+                                </x-filament::button>
+                            </span>
                         @endif
                     </div>
 
@@ -218,6 +223,11 @@
                                     <span @click.stop>
                                         <x-filament::button size="xs" color="gray" wire:click="addItem('{{ $sub['id'] }}')">+ Item</x-filament::button>
                                     </span>
+                                    <span @click.stop>
+                                        <x-filament::button size="xs" color="gray" wire:click="removeArea('{{ $sub['id'] }}')" wire:confirm="Remove this sub area? Items under it will also be removed.">
+                                            Remove
+                                        </x-filament::button>
+                                    </span>
                                 @endif
                             </div>
                             @php $itemIds = collect($sub['items'])->pluck('id')->all(); @endphp
@@ -239,7 +249,7 @@
                 @endforelse
             </div>
 
-            <p class="dpw-muted" style="margin-top:0.85rem;">Drag the handle to reorder. Numbers update by themselves. Type in a name to rename it. Add items under a sub area. Areas added on the phone show here after sync.</p>
+            <p class="dpw-muted" style="margin-top:0.85rem;">Drag the handle to reorder. Numbers update by themselves. Type in a name to rename it. Add items under a sub area. Remove takes an item, sub area or area off this section. Areas added on the phone show here after sync.</p>
 
             @if ($canEdit)
                 <div class="dpw-form">

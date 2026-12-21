@@ -15,6 +15,7 @@ use Illuminate\Database\Eloquent\Relations\HasMany;
  * @property string $audit_section_id
  * @property string $area_id
  * @property int $number
+ * @property string|null $name
  * @property string|null $rating_id
  * @property array<int, string> $unit_ids
  * @property ItemStatus $status

@@ -8,6 +8,7 @@ use App\Enums\History\ChangeEventAction;
 use App\Enums\History\ChangeEventSource;
 use App\Models\Area;
 use App\Models\AuditSection;
+use App\Models\Photo;
 use Illuminate\Support\Facades\DB;
 
 /**
@@ -37,12 +38,16 @@ final class AreaService
         ?int $number = null,
         ?string $sourceAreaId = null,
         ?string $position = null,
+        ?string $id = null,
     ): Area {
-        return DB::transaction(function () use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $number, $sourceAreaId, $position) {
-            $write = function (int $assigned) use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $sourceAreaId, $position) {
+        return DB::transaction(function () use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $number, $sourceAreaId, $position, $id) {
+            $write = function (int $assigned) use ($section, $name, $parentId, $origin, $source, $userId, $deviceId, $sourceAreaId, $position, $id) {
                 $siblingPosition = $this->lastPositionFor($section->id, $parentId);
 
                 $area = new Area;
+                if ($id !== null) {
+                    $area->id = $id;
+                }
                 $area->tenant_id = $section->tenant_id;
                 $area->audit_section_id = $section->id;
                 $area->parent_id = $parentId;
@@ -121,6 +126,77 @@ final class AreaService
             );
 
             return $area->refresh();
+        });
+    }
+
+    public function remove(
+        Area $area,
+        ChangeEventSource $source = ChangeEventSource::Web,
+        ?string $userId = null,
+        ?string $deviceId = null,
+    ): void {
+        DB::transaction(function () use ($area, $source, $userId, $deviceId) {
+            $sectionId = $area->audit_section_id;
+            $parentId = $area->parent_id;
+            $oldNumber = $area->number;
+            $oldName = $area->name;
+
+            foreach ($area->children()->get() as $child) {
+                $this->remove($child, $source, $userId, $deviceId);
+            }
+
+            $items = app(ItemService::class);
+            foreach ($area->items()->get() as $item) {
+                $items->remove($item, $source, $userId, $deviceId);
+            }
+
+            foreach (Photo::query()->where('area_id', $area->id)->get() as $photo) {
+                $photo->marks()->delete();
+                $photo->delete();
+            }
+
+            // Soft-deleted rows still occupy the unique (parent, number) key.
+            $parkQuery = Area::query()
+                ->withoutGlobalScopes()
+                ->where('audit_section_id', $sectionId);
+            if ($parentId === null) {
+                $parkQuery->whereNull('parent_id');
+            } else {
+                $parkQuery->where('parent_id', $parentId);
+            }
+            $parked = (int) $parkQuery->max('number');
+            $area->number = max(30000, $parked + 1);
+            $area->save();
+            $area->delete();
+
+            $this->changes->record(
+                auditSectionId: $sectionId,
+                action: ChangeEventAction::Delete,
+                entityType: 'area',
+                entityId: $area->id,
+                oldValue: ['number' => $oldNumber, 'name' => $oldName, 'parent_id' => $parentId],
+                source: $source,
+                userId: $userId,
+                deviceId: $deviceId,
+            );
+
+            $remainingQuery = Area::query()->where('audit_section_id', $sectionId);
+            if ($parentId === null) {
+                $remainingQuery->whereNull('parent_id');
+            } else {
+                $remainingQuery->where('parent_id', $parentId);
+            }
+            $remaining = $remainingQuery
+                ->get()
+                ->sort(fn (Area $a, Area $b) => strcmp($a->position, $b->position) ?: ($a->number <=> $b->number))
+                ->pluck('id')
+                ->values()
+                ->all();
+
+            if ($remaining !== []) {
+                $section = AuditSection::query()->findOrFail($sectionId);
+                app(ReorderStructureService::class)->reorderAreas($section, $parentId, $remaining, $userId);
+            }
         });
     }
 
