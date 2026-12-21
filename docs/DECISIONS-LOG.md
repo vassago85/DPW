@@ -131,3 +131,7 @@ Built the DPW data model, the append-only change log and the domain write path o
 
 - **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
 - **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.
+
+### 21 Dec 2026 — keep PHP runtime libraries in the image
+
+- After compiling `pdo_pgsql`, `gd`, `zip` and `imagick`, the Dockerfile purged the `-dev` packages with `--auto-remove`. That also removed `libpq5`, `libpng16-16`, `libzip4` and `libMagickWand`. `dpw-app` then crash-looped with `could not find driver` and the public site returned 502. The image now reinstalls the runtime libraries the compiled extensions link against, then purges only the `-dev` packages, and fails the build if any required extension does not load.

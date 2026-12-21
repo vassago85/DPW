@@ -55,23 +55,40 @@ ENV DEBIAN_FRONTEND=noninteractive \
     PHP_OPCACHE_VALIDATE_TIMESTAMPS=0 \
     PHP_MEMORY_LIMIT=512M
 
-RUN apt-get update \
- && apt-get install -y --no-install-recommends \
+RUN set -eux; \
+    apt-get update; \
+    apt-get install -y --no-install-recommends \
       nginx supervisor curl ca-certificates gosu \
       libpq-dev libzip-dev libicu-dev libonig-dev \
       libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev \
       libxml2-dev libgmp-dev libmagickwand-dev \
-      unzip git tini \
- && docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype \
- && docker-php-ext-install -j"$(nproc)" \
-      pdo pdo_pgsql pgsql bcmath intl zip gd exif pcntl gmp sockets \
- && pecl install redis imagick \
- && docker-php-ext-enable redis imagick \
- && apt-get purge -y --auto-remove \
+      unzip git tini; \
+    docker-php-ext-configure gd --with-jpeg --with-webp --with-freetype; \
+    docker-php-ext-install -j"$(nproc)" \
+      pdo pdo_pgsql pgsql bcmath intl zip gd exif pcntl gmp sockets; \
+    pecl install redis imagick; \
+    docker-php-ext-enable redis imagick; \
+    # Keep the runtime .so files the extensions link against. Purging the
+    # -dev packages with --auto-remove also removed libpq5, libpng16-16,
+    # libzip4 and libMagickWand, so the first production boot died with
+    # "could not find driver".
+    apt-mark auto '.*' > /dev/null; \
+    apt-mark manual nginx supervisor curl ca-certificates gosu unzip git tini; \
+    find "$(php -r 'echo ini_get("extension_dir");')" -name '*.so' -print0 \
+      | xargs -0 -r ldd \
+      | awk '/=>/ { print $(NF-1) }' \
+      | grep -E '^/(lib|usr/lib)' \
+      | sort -u \
+      | xargs -r dpkg-query -S 2>/dev/null \
+      | cut -d: -f1 \
+      | sort -u \
+      | xargs -r apt-get install -y --no-install-recommends; \
+    apt-get purge -y --auto-remove -o APT::AutoRemove::RecommendsImportant=false \
       libpq-dev libzip-dev libicu-dev libonig-dev \
       libpng-dev libjpeg62-turbo-dev libwebp-dev libfreetype6-dev \
-      libxml2-dev libgmp-dev libmagickwand-dev \
- && rm -rf /var/lib/apt/lists/* /tmp/* /var/cache/apt/*
+      libxml2-dev libgmp-dev libmagickwand-dev; \
+    php -r 'foreach (["pdo_pgsql","pgsql","gd","zip","intl","bcmath","exif","pcntl","gmp","sockets","redis","imagick"] as $ext) { if (!extension_loaded($ext)) { fwrite(STDERR, "missing PHP extension: {$ext}\n"); exit(1); } }'; \
+    rm -rf /var/lib/apt/lists/* /tmp/* /var/cache/apt/* /tmp/pear
 
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
 
