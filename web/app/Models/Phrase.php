@@ -24,9 +24,9 @@ class Phrase extends TenantModel
         ];
     }
 
-    public function standardClause(): BelongsTo
+    public function standard(): BelongsTo
     {
-        return $this->belongsTo(StandardClause::class);
+        return $this->belongsTo(Standard::class);
     }
 
     /** @return HasMany<PhrasePlaceholder, $this> */

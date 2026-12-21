@@ -16,8 +16,9 @@ class Rating extends TenantModel
     protected function casts(): array
     {
         return [
-            'sort' => 'integer',
-            'triggers_remediation' => 'boolean',
+            'severity_order' => 'integer',
+            'in_table_a' => 'boolean',
+            'needs_photo' => 'boolean',
             'escalate' => 'boolean',
         ];
     }

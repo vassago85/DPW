@@ -19,6 +19,7 @@ class SiteContact extends TenantModel
     {
         return [
             'role' => SiteContactRole::class,
+            'notify' => 'boolean',
             'notify_escalations' => 'boolean',
         ];
     }
@@ -26,5 +27,10 @@ class SiteContact extends TenantModel
     public function site(): BelongsTo
     {
         return $this->belongsTo(Site::class);
+    }
+
+    public function client(): BelongsTo
+    {
+        return $this->belongsTo(Client::class);
     }
 }

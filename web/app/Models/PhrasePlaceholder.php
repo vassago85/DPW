@@ -4,17 +4,20 @@ namespace App\Models;
 
 use App\Models\Concerns\TenantModel;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 /**
- * A fill-in slot (e.g. {{quantity}}) on a library phrase.
+ * Tenant-level dropdown options for a {placeholder} token. For example
+ * key "severity" -> ["Low","Moderate","HIGH","SEVERE"]. The auditor
+ * picks one when they use any phrase that contains {severity}.
  */
 class PhrasePlaceholder extends TenantModel
 {
     use HasFactory;
 
-    public function phrase(): BelongsTo
+    protected function casts(): array
     {
-        return $this->belongsTo(Phrase::class);
+        return [
+            'options' => 'array',
+        ];
     }
 }

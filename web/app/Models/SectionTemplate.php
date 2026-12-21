@@ -19,6 +19,7 @@ class SectionTemplate extends TenantModel
     {
         return [
             'default_area_names' => 'array',
+            'cross_refs' => 'array',
         ];
     }
 
