@@ -14,7 +14,18 @@ return Application::configure(basePath: dirname(__DIR__))
         health: '/up',
     )
     ->withMiddleware(function (Middleware $middleware): void {
-        //
+        // Nginx Proxy Manager terminates TLS and forwards to the app
+        // container as plain HTTP. Honour X-Forwarded-* so url() and
+        // asset() emit https URLs, Livewire's /livewire-<hash>/update
+        // endpoint matches the browser's scheme, and session cookies
+        // are issued with the Secure flag.
+        $middleware->trustProxies(at: '*', headers:
+            Request::HEADER_X_FORWARDED_FOR |
+            Request::HEADER_X_FORWARDED_HOST |
+            Request::HEADER_X_FORWARDED_PORT |
+            Request::HEADER_X_FORWARDED_PROTO |
+            Request::HEADER_X_FORWARDED_AWS_ELB
+        );
     })
     ->withSchedule(function (Schedule $schedule): void {
         // Re-hash every change_events chain each night at 02:15 SAST.
