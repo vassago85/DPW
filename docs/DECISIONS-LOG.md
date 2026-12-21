@@ -146,6 +146,10 @@ Built the DPW data model, the append-only change log and the domain write path o
 - The wireframe Save button is omitted because every setup action writes immediately.
 - Turnstile, MFA and lock emails stay deferred.
 
+### 21 Dec 2026 — local staff avatars
+
+- Filament’s default avatar loads initials from `ui-avatars.com`. DPW’s CSP blocks that host, so the top-right avatar rendered as a broken image. The staff panel now uses `InitialsAvatarProvider`, which draws the initials as an inline SVG. Names stay on this server.
+
 ### 21 Dec 2026 — Phrases list 500, units, clauses, tenants
 
 - Opening **Library → Phrases** on production returned 500. DemoSeeder had written phrase category `reference`, which is an item-line type. `PhraseCategory` only allows defect, action, recommendation, standard and risk, so Eloquent threw while casting the first seeded row. The seeder now writes `standard`, and migration `2026_12_21_120000_fix_phrase_reference_category` rewrites any existing `reference` rows so the live demo data loads after deploy.

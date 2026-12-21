@@ -3,6 +3,7 @@
 namespace App\Providers\Filament;
 
 use App\Filament\App\Auth\Login;
+use App\Filament\App\Avatar\InitialsAvatarProvider;
 use App\Filament\App\Pages\Dashboard;
 use App\Http\Middleware\SetTenantContextFromUser;
 use Filament\Http\Middleware\Authenticate;
@@ -43,6 +44,7 @@ class AppPanelProvider extends PanelProvider
             ->login(Login::class)
             ->profile(isSimple: false)
             ->passwordReset()
+            ->defaultAvatarProvider(InitialsAvatarProvider::class)
             ->colors([
                 // Navy #0B2545 — DPW primary. Filament expects an array of
                 // shades (50–950); the colour builder in Filament 5 derives
