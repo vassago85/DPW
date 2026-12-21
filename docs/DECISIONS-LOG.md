@@ -132,6 +132,10 @@ Built the DPW data model, the append-only change log and the domain write path o
 - **PHP 8.5 OPcache.** OPcache is built into PHP 8.5, so `docker-php-ext-install opcache` configures and "builds" but produces no `modules/*.so`. The first production image failed at `make install-modules`. `web/docker/Dockerfile` no longer installs or enables `opcache` as a shared module. The OPcache settings in `web/docker/php/php.ini` still apply to the built-in engine.
 - **CI `dpw_app` role.** The Pest job starts Postgres as `dpw_owner` only. W2 migrations `GRANT` to `dpw_app`, so CI failed with `role "dpw_app" does not exist`. The workflow now creates `dpw_app` with the same grants as `web/docker/postgres-init/10-create-app-role.sh`, then runs Pest as `dpw_app` so the append-only `change_events` tests exercise the restricted role.
 
+### 21 Dec 2026 — entrypoint user-count without psysh
+
+- `run_app_bootstrap` was calling `php artisan tinker --execute='echo \App\Models\User::count();'` to decide whether to seed. Psysh printed `Writing to directory /var/www/.config/psysh is not allowed.` to the same stream, the shell captured the whole message as `user_count`, the `== "0"` check failed and `DemoSeeder` was skipped on an empty database. Replaced with `php -r` that boots the kernel directly and emits just the count. Added a regex guard so a non-numeric result logs a loud WARNING and skips seeding instead of running it against a bad count.
+
 ### 21 Dec 2026 — trust the reverse proxy and send `/` to the sign in
 
 - Nginx Proxy Manager terminates TLS and forwards to `dpw-app:80` as plain HTTP. Laravel was seeing `http://` and emitting `http://...` asset URLs, which the browser blocked as mixed content on the HTTPS page, leaving Filament unstyled. Added `trustProxies(at: '*', ...)` in `bootstrap/app.php` so `X-Forwarded-Proto` is honoured, `url()`/`asset()` emit `https://`, and Livewire's endpoint matches the browser scheme.

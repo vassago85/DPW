@@ -82,9 +82,15 @@ run_app_bootstrap() {
   # First-boot demo seeder (empty users table). Disabled on prod unless
   # APP_SEED_ON_BOOT=true is set explicitly.
   if [[ "${APP_SEED_ON_BOOT:-false}" == "true" ]]; then
+    # Use `php -r` straight against the kernel so the count isn't polluted
+    # by psysh's "Writing to directory /var/www/.config/psysh is not
+    # allowed." notice (which previously made the count a long string and
+    # skipped the seeder on empty databases).
     local user_count
-    user_count="$(gosu www-data php artisan tinker --execute='echo \App\Models\User::count();' 2>/dev/null || echo 0)"
-    if [[ "${user_count}" == "0" ]]; then
+    user_count="$(cd "${APP_HOME}" && gosu www-data php -r 'require "vendor/autoload.php"; $app = require "bootstrap/app.php"; $app->make(\Illuminate\Contracts\Console\Kernel::class)->bootstrap(); echo \App\Models\User::count();' 2>/dev/null || true)"
+    if ! [[ "${user_count}" =~ ^[0-9]+$ ]]; then
+      log "WARNING: could not read user count (got: '${user_count}'). Skipping DemoSeeder to be safe."
+    elif [[ "${user_count}" == "0" ]]; then
       log "Running DemoSeeder on an empty users table."
       DB_USERNAME="${DB_OWNER_USERNAME:-dpw_owner}" \
       DB_PASSWORD="${DB_OWNER_PASSWORD}" \
